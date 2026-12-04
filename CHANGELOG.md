@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
+
+## [1.0.0] - 2026-12-04
+
+### Added
+- Core Modbus RTU slave protocol engine (`modbus_slave.c/.h`) with an
+  explicit frame-reception state machine (idle -> receiving ->
+  processing -> responding), driven via
+  `modbus_slave_on_byte_received()` / `modbus_slave_poll()`.
+- Function codes 0x01 (Read Coils), 0x02 (Read Discrete Inputs), 0x03
+  (Read Holding Registers), 0x04 (Read Input Registers), 0x05 (Write
+  Single Coil), 0x06 (Write Single Register), 0x0F (Write Multiple
+  Coils), 0x10 (Write Multiple Registers), plus Modbus exception
+  responses (Illegal Function, Illegal Data Address, Illegal Data
+  Value, Slave Device Failure).
+- Broadcast address (0) handling: requests are processed, no response
+  is sent.
+- Table-driven CRC16 (Modbus polynomial 0xA001) implementation
+  (`modbus_crc.c/.h`), verified against published Modbus CRC16 test
+  vectors.
+- Transport abstraction (`modbus_transport.h`): a small vtable of
+  `transmit` / `get_time_us` function pointers, with no library code
+  touching any UART or hardware peripheral directly.
+- Static, no-malloc register/coil map (`modbus_regmap.c/.h`) with
+  per-block read-only flags, write-validation hooks, and value-changed
+  notification hooks.
+- CMake build (static library + CTest-registered unit tests + examples)
+  and an equivalent plain Makefile for environments without CMake.
+- Minimal, self-contained Unity-style C test micro-framework vendored
+  in `third_party/unity/` (no network fetch required).
+- Unit test suite covering CRC vectors, frame parsing edge cases
+  (truncated/malformed/oversized frames, CRC errors, address mismatch,
+  broadcast), every function code's happy path and exception paths,
+  and register-map validation/change-notification/atomicity behavior.
+- POSIX pseudo-terminal (PTY) test transport and an example simulated
+  device (temperature/humidity sensor + 2 relay outputs), runnable
+  end-to-end against an external Python `pymodbus`-based test-master
+  script.
+- Full documentation set under `docs/`: architecture, low-level
+  design, API reference, porting guide, testing guide, security notes,
+  and three architecture decision records.

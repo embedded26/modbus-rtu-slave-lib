@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  cmake-build-and-test:
+    name: CMake build + CTest (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run unit tests (CTest)
+        working-directory: build
+        run: ctest --output-on-failure
+
+  makefile-build:
+    name: Plain Makefile build (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build and run tests via Makefile
+        run: make test
+
+  pty-end-to-end:
+    name: PTY example + pymodbus end-to-end check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pymodbus test-master dependency
+        run: pip install pymodbus pyserial
+
+      - name: Configure and build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build --parallel
+
+      - name: Run PTY demo in background and capture its slave path
+        run: |
+          ./build/examples/modbus_pty_demo > demo_stdout.log 2> demo_stderr.log &
+          echo $! > demo.pid
+          for i in $(seq 1 20); do
+            if grep -q MODBUS_PTY_PATH demo_stdout.log; then break; fi
+            sleep 0.2
+          done
+          cat demo_stdout.log
+
+      - name: Drive the demo device with the pymodbus test-master script
+        run: |
+          PTY_PATH=$(grep MODBUS_PTY_PATH demo_stdout.log | cut -d= -f2)
+          python3 examples/tools/modbus_master_test.py "$PTY_PATH"
+
+      - name: Stop the demo device
+        if: always()
+        run: kill "$(cat demo.pid)" 2>/dev/null || true

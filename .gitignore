@@ -1,0 +1,28 @@
+# CMake
+build/
+build-*/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+compile_commands.json
+_deps/
+
+# Make
+*.o
+*.a
+*.so
+*.out
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Python (example tooling virtualenv, if a contributor creates one)
+__pycache__/
+*.pyc
+.venv/
+venv/

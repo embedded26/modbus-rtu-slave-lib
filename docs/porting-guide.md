@@ -1,0 +1,124 @@
+# Porting Guide
+
+This library compiles against nothing but `<stdint.h>`, `<stddef.h>`,
+and `<string.h>` (for `memset`/`memcpy`/`memcmp`). Porting to a new
+target means implementing exactly one thing: a `modbus_transport_t`.
+
+## Step 1: Implement the transport
+
+```c
+typedef struct modbus_transport_s {
+    int (*transmit)(void *ctx, const uint8_t *data, size_t len);
+    uint32_t (*get_time_us)(void *ctx);
+    void *ctx;
+} modbus_transport_t;
+```
+
+### `transmit()`
+
+Must send `len` bytes over the RS-485/UART link, in order, with no
+inserted gaps that would look like inter-frame silence to another
+device on the bus. Two implementation styles work:
+
+- **Blocking**: write bytes into the UART data register/FIFO one at a
+  time, polling a "transmit buffer empty" flag. Simple, and fine for a
+  slave device (the response is short and the master is waiting for
+  it anyway).
+- **Interrupt/DMA-driven**: kick off a DMA transfer or fill a ring
+  buffer serviced by a TX-empty interrupt, and return immediately. The
+  engine only ever has one response in flight at a time (it is called
+  synchronously from `modbus_slave_poll()`), so no additional locking
+  is required on the library side.
+
+If using RS-485, `transmit()` (or a wrapper around it) is also the
+right place to assert a driver-enable (DE) GPIO before sending and
+de-assert it after the last byte has physically left the shift
+register (not just left the FIFO) -- see your UART's "transmission
+complete" flag, distinct from "transmit buffer empty".
+
+### `get_time_us()`
+
+Must return a free-running, monotonically increasing microsecond
+counter. It does not need to be wall-clock accurate or survive resets;
+it only needs to measure the handful of milliseconds between
+consecutive bytes of one frame. Typical sources:
+
+- A hardware timer peripheral configured to count microseconds,
+  read directly as a 16/32-bit counter.
+- A systick/RTOS tick counter, multiplied up to microseconds if the
+  tick period is coarser (make sure the resulting resolution is still
+  well under one character time at your baud rate -- at 115200 bps
+  one character time is under 100 us).
+
+The engine only ever subtracts two nearby samples
+(`now - last_byte_time_us`), and that subtraction is done in unsigned
+32-bit arithmetic, so wraparound of the counter every ~71 minutes is
+handled correctly and requires no special casing in the port.
+
+### `ctx`
+
+An opaque pointer forwarded to both callbacks -- typically a pointer to
+a struct holding your UART peripheral handle/base address. May be
+`NULL` if your port has no per-instance state (e.g. a single global
+UART).
+
+## Step 2: Describe your register/coil map
+
+Declare `static` storage arrays and block tables (see
+[api.md](api.md) for the exact struct layouts and
+`examples/pty_demo/demo_device.c` for a worked example), and assemble
+them into one `modbus_regmap_t`.
+
+## Step 3: Initialize and drive the engine
+
+```c
+modbus_slave_t slave;
+modbus_slave_config_t cfg = {
+    .slave_address = 5,
+    .regmap = &my_regmap,
+    .transport = my_transport,
+    .baud_rate = 9600,
+    .bits_per_char = 11,  /* 1 start + 8 data + 1 parity + 1 stop */
+};
+modbus_slave_init(&slave, &cfg);
+```
+
+Then, from your UART RX interrupt (or a polling loop that checks a
+"byte available" flag):
+
+```c
+modbus_slave_on_byte_received(&slave, received_byte);
+```
+
+And, from your main loop or a periodic timer tick firing faster than
+your configured inter-frame silence threshold (a good rule of thumb:
+4-10x faster, e.g. every 100-200 us at 19200 bps):
+
+```c
+modbus_slave_poll(&slave);
+```
+
+That's the entire integration surface. No other library function needs
+to be called, and nothing in `src/` needs to change per target.
+
+## Checklist
+
+- [ ] `transmit()` sends bytes in order with no inserted gaps, and (if
+      RS-485) correctly sequences driver-enable around the physical
+      transmission, not just the FIFO push.
+- [ ] `get_time_us()` is monotonic and resolves well under one
+      character time at your baud rate.
+- [ ] `modbus_slave_poll()` is called often enough to notice the
+      inter-frame silence promptly (don't bury it behind a slow,
+      blocking main-loop task).
+- [ ] Register/coil block tables are `static` (or otherwise have a
+      lifetime that outlives the `modbus_slave_t` instance) and are
+      sorted by ascending `start_address` with no overlaps.
+- [ ] If running under an RTOS, `modbus_slave_on_byte_received()` from
+      an ISR and `modbus_slave_poll()` from a task both touch the same
+      `modbus_slave_t` instance with no locking in the library itself
+      -- this is safe only because the ISR path does pure append/O(1)
+      work; if your UART driver instead delivers bytes from a task
+      context too, ensure only one context calls into a given instance
+      at a time (e.g. always from the same task, or behind a mutex you
+      add in your port).

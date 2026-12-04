@@ -1,0 +1,66 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(modbus_rtu_slave
+    VERSION 1.0.0
+    DESCRIPTION "Portable, transport-agnostic embedded C Modbus RTU slave library"
+    LANGUAGES C
+)
+
+option(MODBUS_BUILD_TESTS "Build the unit test suite" ON)
+option(MODBUS_BUILD_EXAMPLES "Build the example applications" ON)
+option(MODBUS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE "Debug" CACHE STRING "Build type" FORCE)
+endif()
+
+# ---------------------------------------------------------------------------
+# Core static library
+# ---------------------------------------------------------------------------
+add_library(modbus_rtu_slave STATIC
+    src/modbus_crc.c
+    src/modbus_regmap.c
+    src/modbus_slave.c
+)
+
+target_include_directories(modbus_rtu_slave
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
+)
+
+set(MODBUS_WARNING_FLAGS -Wall -Wextra -Wpedantic -Wshadow)
+if(MODBUS_WARNINGS_AS_ERRORS)
+    list(APPEND MODBUS_WARNING_FLAGS -Werror)
+endif()
+
+target_compile_options(modbus_rtu_slave PRIVATE ${MODBUS_WARNING_FLAGS})
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+if(MODBUS_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(test)
+endif()
+
+# ---------------------------------------------------------------------------
+# Examples
+# ---------------------------------------------------------------------------
+if(MODBUS_BUILD_EXAMPLES)
+    add_subdirectory(examples)
+endif()
+
+# ---------------------------------------------------------------------------
+# Install rules (optional convenience for downstream consumers)
+# ---------------------------------------------------------------------------
+include(GNUInstallDirs)
+
+install(TARGETS modbus_rtu_slave
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})

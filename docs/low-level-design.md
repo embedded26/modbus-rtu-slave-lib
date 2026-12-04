@@ -1,0 +1,138 @@
+# Low-Level Design
+
+## Frame reception state machine
+
+The engine's only timing dependency is detecting the Modbus RTU
+inter-frame silence (3.5 character times); everything else is
+event-driven. The state machine lives entirely inside one
+`modbus_slave_t` instance (no global state):
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> RECEIVING: on_byte_received()
+    RECEIVING --> RECEIVING: on_byte_received()\n(resets the silence timer)
+    RECEIVING --> PROCESSING: poll() sees elapsed >= t3.5
+    PROCESSING --> IDLE: frame handled\n(response sent, or silently discarded)
+    note right of PROCESSING
+        CRC check -> address check ->
+        function-code dispatch -> response build
+        all happen synchronously inside one
+        poll() call, before returning to IDLE.
+    end note
+```
+
+`modbus_slave_on_byte_received()` is safe to call from a UART RX
+interrupt handler: it only appends a byte to a fixed-size buffer,
+records a timestamp, and sets a state field -- no blocking, no
+allocation, bounded work. `modbus_slave_poll()` is expected to be
+called frequently from the main loop (or a periodic timer); it is a
+no-op unless the configured silence period has elapsed since the last
+received byte.
+
+### Timing calculation
+
+Per the Modbus over Serial Line specification, the inter-character
+timeout is 1.5 character times and the inter-frame timeout is 3.5
+character times, where one character time depends on baud rate and
+frame bits (start + data + parity + stop). Above 19200 bps, the spec
+fixes these at 750 us / 1750 us rather than continuing to shrink them.
+`modbus_slave_init()` computes both thresholds once from
+`baud_rate`/`bits_per_char` and stores them in the instance so no
+floating-point or division happens on the hot path.
+
+The 1.5-character threshold (`t1_5_us`) is computed and stored for
+future extensions (e.g. detecting a broken mid-frame gap) but the
+current implementation keys frame completion only off the 3.5-character
+silence, which is sufficient and is what real RTU masters/slaves rely
+on in practice.
+
+## Frame format
+
+```mermaid
+packet-beta
+0-7: "Address (1 byte)"
+8-15: "Function code (1 byte)"
+16-23: "Data byte 0"
+24-31: "..."
+32-39: "Data byte N"
+40-47: "CRC low byte"
+48-55: "CRC high byte"
+```
+
+- **Address**: 0 = broadcast (processed, no response), 1-247 = unicast
+  slave address, 248-255 = reserved (never matched).
+- **Function code**: see `modbus_function_code_t` in `modbus_slave.h`.
+  The high bit (0x80) is never set in a request; the engine sets it in
+  a response to signal an exception.
+- **Data**: function-code specific; see [api.md](api.md) for each
+  function code's exact request/response layout.
+- **CRC**: computed over Address + Function code + Data (i.e.
+  everything except the CRC field itself), transmitted low byte first.
+
+## Dispatch pipeline (internal to `process_pending_frame()`)
+
+```mermaid
+flowchart TD
+    A[Frame silence-terminated] --> B{len >= 4 and len <= MAX?}
+    B -- no --> DROP1[Discard, no response]
+    B -- yes --> C[Compute CRC over len-2 bytes]
+    C --> D{CRC matches last 2 bytes?}
+    D -- no --> DROP2[Discard, no response]
+    D -- yes --> E{address == self or 0?}
+    E -- no --> DROP3[Discard, no response]
+    E -- yes --> F[dispatch_pdu: function-code handler]
+    F --> G{Handler succeeded?}
+    G -- yes --> H{address == 0 broadcast?}
+    G -- no --> I[Build exception response]
+    H -- yes --> J[Apply only, no transmit]
+    H -- no --> K[Transmit success response]
+    I --> L{address == 0 broadcast?}
+    L -- yes --> J
+    L -- no --> M[Transmit exception response]
+```
+
+## Design decisions with observable consequences
+
+These are deliberate, documented choices (also called out as comments
+in `src/modbus_slave.c`), because they affect what a test or an
+integrator should expect:
+
+1. **A structurally unparseable frame gets no response at all**, not an
+   exception. This covers: too short to contain address+function+CRC,
+   CRC mismatch, and address mismatch. A real RTU bus has line noise and
+   collisions; responding to noise would itself be noise. This matches
+   standard RTU slave behavior and is what lets a master's own timeout/
+   retry logic work correctly.
+2. **A frame that *is* parseable (good CRC, right address) but whose
+   PDU length doesn't match what its function code requires** (e.g. a
+   "Read Holding Registers" request missing its quantity field) *does*
+   get an `ILLEGAL_DATA_VALUE` exception. At that point we know the
+   frame was meant for us and wasn't corrupted in transit, so silence
+   would just make the master wait out a full timeout for no reason.
+3. **Read-only register-map blocks reject writes with
+   `ILLEGAL_DATA_ADDRESS`**, not `ILLEGAL_DATA_VALUE`. This matches how
+   most commercial Modbus stacks treat a write to a read-only location:
+   conceptually, that address isn't "writable address space" at all.
+4. **Multi-register and multi-coil writes (0x10 / 0x0F) validate every
+   target location before applying any of them.** `modbus_regmap_write_registers()`
+   and `modbus_regmap_write_coils()` run a full validation pass first;
+   only if every single write would succeed does a second pass actually
+   mutate storage. A write that is rejected partway through therefore
+   has zero side effects, which is what an application's "atomic
+   setpoint update" almost always wants.
+5. **No heap, no recursion, bounded loops everywhere.** The worst-case
+   loop bound in any function is a compile-time constant (`MODBUS_RTU_MAX_ADU_SIZE`,
+   `MODBUS_MAX_READ_REGISTERS`, a block-count array length, etc.), which
+   is what makes worst-case execution time analyzable on a bare-metal
+   target -- see [ADR-0002](adr/0002-static-register-map-no-malloc.md).
+
+## Buffer sizing
+
+`modbus_slave_t` embeds two `MODBUS_RTU_MAX_ADU_SIZE` (256-byte) arrays
+(`rx_buf`, `tx_buf`) plus the register-map pointers and a handful of
+scalars -- on the order of 550-600 bytes per instance on a typical
+32-bit target. This is deliberately a compile-time-sized struct with no
+indirection to a heap allocation, so its size is knowable from
+`sizeof(modbus_slave_t)` at compile time and it can be placed in `.bss`
+or a linker-defined RAM region on an MCU with no OS.
