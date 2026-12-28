@@ -27,6 +27,11 @@ typedef struct mock_transport_state_s
     size_t tx_len;
     int tx_call_count;
     int force_transmit_failure;
+
+    /* Stand-ins for a UART interrupt: called once, from inside the engine's
+     * next get_time_us() (after the time was sampled) or transmit(). */
+    void (*interrupt_after_time_read)(void);
+    void (*interrupt_during_transmit)(void);
 } mock_transport_state_t;
 
 void mock_transport_reset(mock_transport_state_t *state);

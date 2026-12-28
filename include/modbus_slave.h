@@ -11,9 +11,9 @@
  *    modbus_slave_poll() regularly (e.g. from the main loop or a timer
  *    tick) so the engine can detect the end-of-frame inter-character
  *    silence and dispatch the completed request.
- *  - Polling: call modbus_slave_poll_byte() to pull a single byte from the
- *    transport (if available) and feed it to the engine, in a loop driven
- *    entirely from the main loop.
+ *  - Polling: in the main loop, check the UART for a received byte, pass
+ *    each one to modbus_slave_on_byte_received(), and call
+ *    modbus_slave_poll() as above. No interrupt is needed.
  *
  * The engine itself performs no I/O other than through the
  * modbus_transport_t supplied at init time, allocates no memory (all
@@ -120,17 +120,20 @@ typedef struct modbus_slave_s
     modbus_slave_config_t config;
 
     uint8_t rx_buf[MODBUS_RTU_MAX_ADU_SIZE];
-    size_t rx_len;
-    int rx_overflow;   /**< Set if more bytes arrived than rx_buf can hold. */
+    /* The volatile fields are shared between the receive interrupt and
+     * modbus_slave_poll(). "state" says who owns them: the interrupt while
+     * IDLE or RECEIVING, poll() while PROCESSING or RESPONDING. */
+    volatile size_t rx_len;
+    volatile int rx_overflow;   /**< Set if more bytes arrived than rx_buf can hold. */
 
     uint8_t tx_buf[MODBUS_RTU_MAX_ADU_SIZE];
 
-    modbus_slave_state_t state;
+    volatile modbus_slave_state_t state;
 
-    uint32_t last_byte_time_us;
+    volatile uint32_t last_byte_time_us;
     uint32_t t3_5_us;    /**< Inter-frame silence threshold, in microseconds. */
     uint32_t t1_5_us;    /**< Inter-character silence threshold, in microseconds. */
-    int has_last_byte_time;
+    volatile int has_last_byte_time;
 
     /* Simple diagnostic counters, useful for tests and for runtime health
      * reporting; not required for correctness of the protocol itself. */
@@ -158,10 +161,16 @@ modbus_slave_status_t modbus_slave_init(modbus_slave_t *inst, const modbus_slave
  * @brief Feed one received byte into the engine (call from a UART RX
  * interrupt handler, or from a polling loop that reads available bytes).
  *
+ * May interrupt modbus_slave_poll() at any point. The reverse is not
+ * allowed: do not call modbus_slave_poll() from an interrupt that can
+ * preempt this function. If the two run on different cores, or in tasks
+ * that can preempt each other, guard both calls with the same lock.
+ *
  * A byte arriving while the engine is still processing/responding to a
- * previous frame starts a new frame (the previous, by definition, must
- * already have been silence-terminated before a new byte could legally
- * arrive); bytes beyond MODBUS_RTU_MAX_ADU_SIZE are dropped and the
+ * previous frame is ignored. The bus is half-duplex, so such a byte is
+ * noise, an echo of the slave's own response, or a master that did not
+ * wait; accepting it would overwrite the request being executed. Bytes
+ * beyond MODBUS_RTU_MAX_ADU_SIZE are dropped and the
  * current frame is marked for discard once silence is detected, matching
  * typical RTU slave behavior of ignoring oversized/corrupt frames.
  */

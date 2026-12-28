@@ -30,6 +30,27 @@ called frequently from the main loop (or a periodic timer); it is a
 no-op unless the configured silence period has elapsed since the last
 received byte.
 
+### Receive interrupt against poll()
+
+The receive interrupt may preempt `modbus_slave_poll()` at any point on
+the same core. No lock is needed, because `state` decides who owns the
+receive buffer: the interrupt in `IDLE` and `RECEIVING`, `poll()` in
+`PROCESSING` and `RESPONDING`. The handover works as follows:
+
+1. `poll()` reads the byte count and the last byte's time, and only then
+   the clock. In the opposite order, a byte arriving in between is newer
+   than the clock value, the unsigned difference wraps, and the partial
+   frame is dropped as if the bus had been silent.
+2. When the silence has elapsed, `poll()` sets `PROCESSING`, which makes
+   the interrupt ignore further bytes, and compares the count and time
+   again. If a byte arrived in the meantime it returns to `RECEIVING`.
+3. After the response, `poll()` clears the buffer and sets `IDLE` last.
+
+Bytes that arrive in `PROCESSING` or `RESPONDING` are ignored. RTU is
+half-duplex, so they are noise, an echo of the slave's own response, or a
+master that did not wait. Storing them would overwrite a request whose
+CRC has already been checked.
+
 ### Timing calculation
 
 Per the Modbus over Serial Line specification, the inter-character

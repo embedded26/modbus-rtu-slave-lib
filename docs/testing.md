@@ -51,7 +51,9 @@ additionally reports pass/fail per individual test case.
   `ILLEGAL_FUNCTION`; bytes arriving with gaps *shorter* than the
   inter-frame silence threshold are correctly treated as one frame
   (not prematurely processed); an oversized frame is discarded; state
-  returns to `IDLE` after processing.
+  returns to `IDLE` after processing; bytes delivered from inside `poll()`,
+  as a receive interrupt would, neither end the current frame nor change
+  the request being executed.
 - **`test_function_codes.c`**: happy path and exception path(s) for
   every one of 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10,
   including out-of-range addresses, zero/over-limit quantities, bad

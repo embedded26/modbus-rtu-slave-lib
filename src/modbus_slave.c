@@ -465,6 +465,11 @@ void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte)
         return;
     }
 
+    if ((inst->state == MODBUS_STATE_PROCESSING) || (inst->state == MODBUS_STATE_RESPONDING))
+    {
+        return; /* rx_buf belongs to modbus_slave_poll() until it is IDLE again. */
+    }
+
     if (inst->state != MODBUS_STATE_RECEIVING)
     {
         inst->state = MODBUS_STATE_RECEIVING;
@@ -567,8 +572,9 @@ static void process_pending_frame(modbus_slave_t *inst)
 
 void modbus_slave_poll(modbus_slave_t *inst)
 {
-    uint32_t now;
+    uint32_t last_byte_time_us;
     uint32_t elapsed;
+    size_t rx_len;
 
     if (inst == NULL)
     {
@@ -583,21 +589,36 @@ void modbus_slave_poll(modbus_slave_t *inst)
         return;
     }
 
-    now = inst->config.transport.get_time_us(inst->config.transport.ctx);
-    elapsed = (uint32_t)(now - inst->last_byte_time_us); /* unsigned wraparound-safe */
+    /* A receive interrupt can run between any two of these statements. Read
+     * the byte time before the clock: the other way round, a byte arriving in
+     * between would be newer than "now", and the unsigned difference would
+     * wrap to a huge value that looks like a long silence. */
+    rx_len = inst->rx_len;
+    last_byte_time_us = inst->last_byte_time_us;
+    elapsed = (uint32_t)(inst->config.transport.get_time_us(inst->config.transport.ctx) -
+                         last_byte_time_us); /* unsigned wraparound-safe */
 
     if (elapsed < inst->t3_5_us)
     {
         return;
     }
 
+    /* Claim the frame first, so the interrupt stops writing to it, and then
+     * check that no byte arrived since the values above were read. This also
+     * catches a value that was read half-updated on an 8- or 16-bit CPU. */
     inst->state = MODBUS_STATE_PROCESSING;
+    if ((inst->rx_len != rx_len) || (inst->last_byte_time_us != last_byte_time_us))
+    {
+        inst->state = MODBUS_STATE_RECEIVING;
+        return;
+    }
+
     process_pending_frame(inst);
 
-    inst->state = MODBUS_STATE_IDLE;
     inst->rx_len = 0U;
     inst->rx_overflow = 0;
     inst->has_last_byte_time = 0;
+    inst->state = MODBUS_STATE_IDLE; /* last: hands the buffer back to the interrupt */
 }
 
 modbus_slave_state_t modbus_slave_get_state(const modbus_slave_t *inst)

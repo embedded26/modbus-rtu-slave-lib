@@ -10,6 +10,14 @@ static int mock_transmit(void *ctx, const uint8_t *data, size_t len)
 {
     mock_transport_state_t *state = (mock_transport_state_t *)ctx;
 
+    if (state->interrupt_during_transmit != NULL)
+    {
+        void (*interrupt)(void) = state->interrupt_during_transmit;
+
+        state->interrupt_during_transmit = NULL;
+        interrupt();
+    }
+
     if (state->force_transmit_failure)
     {
         return -1;
@@ -31,7 +39,17 @@ static uint32_t mock_get_time_us(void *ctx)
 {
     mock_transport_state_t *state = (mock_transport_state_t *)ctx;
 
-    return state->fake_time_us;
+    uint32_t sampled = state->fake_time_us;
+
+    if (state->interrupt_after_time_read != NULL)
+    {
+        void (*interrupt)(void) = state->interrupt_after_time_read;
+
+        state->interrupt_after_time_read = NULL; /* the interrupt reads the time too */
+        interrupt();
+    }
+
+    return sampled;
 }
 
 void mock_transport_reset(mock_transport_state_t *state)

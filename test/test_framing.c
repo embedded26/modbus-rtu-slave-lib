@@ -179,6 +179,123 @@ static void test_state_returns_to_idle_after_processing(void)
     TEST_ASSERT_EQUAL_INT(MODBUS_STATE_IDLE, modbus_slave_get_state(&inst));
 }
 
+/* --- A receive interrupt landing inside modbus_slave_poll() --------- */
+
+static const uint8_t *interrupt_bytes;
+static size_t interrupt_byte_count;
+
+static void receive_interrupt(void)
+{
+    size_t i;
+
+    for (i = 0U; i < interrupt_byte_count; i++)
+    {
+        mock_transport_advance_us(&mock, 20U);
+        modbus_slave_on_byte_received(&inst, interrupt_bytes[i]);
+    }
+}
+
+/* Read 1 register at 100, with its CRC. */
+static void make_read_request(uint8_t frame[8])
+{
+    static const uint8_t req[] = {SLAVE_ADDR, 0x03, 0x00, 0x64, 0x00, 0x01};
+    uint16_t crc = modbus_crc16(req, sizeof(req));
+
+    (void)memcpy(frame, req, sizeof(req));
+    frame[6] = (uint8_t)(crc & 0xFFU);
+    frame[7] = (uint8_t)(crc >> 8);
+}
+
+/* Deliver byte 5 of a frame from an interrupt just after poll() read the
+ * clock, "gap" microseconds after byte 4. The frame must still complete. */
+static void check_byte_during_time_read(uint32_t gap)
+{
+    uint8_t frame[8];
+    size_t i;
+
+    setup();
+    make_read_request(frame);
+    for (i = 0U; i < 4U; i++)
+    {
+        modbus_slave_on_byte_received(&inst, frame[i]);
+    }
+    mock_transport_advance_us(&mock, gap);
+
+    interrupt_bytes = &frame[4];
+    interrupt_byte_count = 1U;
+    mock.interrupt_after_time_read = receive_interrupt;
+    modbus_slave_poll(&inst);
+
+    TEST_ASSERT_EQUAL_INT(MODBUS_STATE_RECEIVING, modbus_slave_get_state(&inst));
+    TEST_ASSERT_EQUAL_INT(0U, inst.stat_frames_received);
+
+    for (i = 5U; i < sizeof(frame); i++)
+    {
+        modbus_slave_on_byte_received(&inst, frame[i]);
+    }
+    mock_transport_advance_us(&mock, inst.t3_5_us + 100U);
+    modbus_slave_poll(&inst);
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(1U, inst.stat_frames_ok);
+}
+
+static void test_byte_during_time_read_does_not_end_the_frame(void)
+{
+    check_byte_during_time_read(500U);
+}
+
+static void test_byte_just_as_silence_expires_does_not_end_the_frame(void)
+{
+    setup(); /* computes t3_5_us */
+    check_byte_during_time_read(inst.t3_5_us);
+}
+
+static void test_bytes_during_transmit_are_ignored(void)
+{
+    static const uint8_t echo[] = {SLAVE_ADDR, 0x03, 0x02, 0x00, 0x00};
+    uint8_t frame[8];
+
+    setup();
+    make_read_request(frame);
+    interrupt_bytes = echo;
+    interrupt_byte_count = sizeof(echo);
+    mock.interrupt_during_transmit = receive_interrupt;
+    feed_frame_bytes_raw(&inst, &mock, frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(MODBUS_STATE_IDLE, modbus_slave_get_state(&inst));
+
+    /* The next request starts clean. */
+    feed_frame_bytes_raw(&inst, &mock, frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_INT(2, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(2U, inst.stat_frames_ok);
+}
+
+static int noise_during_validate(void *user_ctx, uint16_t address, uint16_t new_value)
+{
+    (void)user_ctx;
+    (void)address;
+    (void)new_value;
+    receive_interrupt();
+    return 0; /* accept the write */
+}
+
+static void test_bytes_during_processing_do_not_change_the_request(void)
+{
+    static const uint8_t noise[] = {0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD};
+    uint8_t req[] = {SLAVE_ADDR, 0x06, 0x00, 0x64, 0x12, 0x34};
+
+    setup();
+    holding_blocks[0].validate = noise_during_validate;
+    interrupt_bytes = noise;
+    interrupt_byte_count = sizeof(noise);
+    feed_frame_bytes(&inst, &mock, req, sizeof(req));
+    holding_blocks[0].validate = NULL;
+
+    TEST_ASSERT_EQUAL_INT(0x1234, holding_storage[0]);
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(0, memcmp(mock.tx_buf, req, sizeof(req))); /* echoes the request */
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -192,5 +309,9 @@ int main(void)
     RUN_TEST(test_bytes_trickling_in_with_short_gaps_form_one_frame);
     RUN_TEST(test_oversized_frame_is_discarded);
     RUN_TEST(test_state_returns_to_idle_after_processing);
+    RUN_TEST(test_byte_during_time_read_does_not_end_the_frame);
+    RUN_TEST(test_byte_just_as_silence_expires_does_not_end_the_frame);
+    RUN_TEST(test_bytes_during_transmit_are_ignored);
+    RUN_TEST(test_bytes_during_processing_do_not_change_the_request);
     return UNITY_END();
 }

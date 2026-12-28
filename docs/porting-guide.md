@@ -114,11 +114,9 @@ to be called, and nothing in `src/` needs to change per target.
 - [ ] Register/coil block tables are `static` (or otherwise have a
       lifetime that outlives the `modbus_slave_t` instance) and are
       sorted by ascending `start_address` with no overlaps.
-- [ ] If running under an RTOS, `modbus_slave_on_byte_received()` from
-      an ISR and `modbus_slave_poll()` from a task both touch the same
-      `modbus_slave_t` instance with no locking in the library itself
-      -- this is safe only because the ISR path does pure append/O(1)
-      work; if your UART driver instead delivers bytes from a task
-      context too, ensure only one context calls into a given instance
-      at a time (e.g. always from the same task, or behind a mutex you
-      add in your port).
+- [ ] `modbus_slave_poll()` runs in the main loop, a task, or an
+      interrupt that cannot preempt `modbus_slave_on_byte_received()`.
+      The receive interrupt may preempt `modbus_slave_poll()` at any
+      point, with no lock.
+- [ ] If the two calls run on different cores, or in tasks that can
+      preempt each other, both are guarded by the same lock in your port.
