@@ -3,7 +3,13 @@
 All notable changes to this project are documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [1.0.0] - 2026-12-04
+## [0.1.0] - 2026-12-28
+First tagged release.
+
+### Fixed
+- `modbus_slave_poll()` no longer drops a frame when the receive interrupt runs during
+  the call, and bytes that arrive while a request is processed cannot change it.
+- The header no longer describes `modbus_slave_poll_byte()`, which does not exist.
 
 ### Added
 - Core Modbus RTU slave protocol engine (`modbus_slave.c/.h`) with an
