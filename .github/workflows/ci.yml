@@ -60,7 +60,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install pymodbus test-master dependency
-        run: pip install pymodbus pyserial
+        run: pip install -r examples/tools/requirements.txt
 
       - name: Configure and build
         run: |

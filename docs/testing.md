@@ -69,7 +69,7 @@ additionally reports pass/fail per individual test case.
 cmake -B build && cmake --build build
 ./build/examples/modbus_pty_demo &
 # prints: MODBUS_PTY_PATH=/dev/pts/N
-pip install pymodbus pyserial
+pip install -r examples/tools/requirements.txt
 python3 examples/tools/modbus_master_test.py /dev/pts/N
 ```
 

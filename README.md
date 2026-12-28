@@ -53,7 +53,7 @@ test-master script:
 ```sh
 ./build/examples/modbus_pty_demo &
 # prints, e.g.: MODBUS_PTY_PATH=/dev/pts/3
-pip install pymodbus pyserial
+pip install -r examples/tools/requirements.txt
 python3 examples/tools/modbus_master_test.py /dev/pts/3
 ```
 

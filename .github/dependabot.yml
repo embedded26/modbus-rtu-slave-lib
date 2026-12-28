@@ -6,3 +6,9 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+  - package-ecosystem: uv
+    directory: "/examples/tools"
+    schedule: { interval: weekly }
+    groups:
+      uv:
+        patterns: ["*"]

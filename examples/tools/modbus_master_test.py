@@ -21,7 +21,7 @@ Exit code is 0 if every check passes, non-zero otherwise.
 import sys
 
 from pymodbus.client import ModbusSerialClient
-from pymodbus.pdu import ExceptionResponse
+from pymodbus.pdu import PDUexception
 
 
 def main() -> int:
@@ -56,8 +56,8 @@ def main() -> int:
         # --- 2. Write Single Register then re-read ----------------------
         wr = client.write_register(address=0, value=180, device_id=1)
         print(f"[2] Write Single Register addr=0 value=180 -> "
-              f"{'EXCEPTION ' + str(wr.exception_code) if isinstance(wr, ExceptionResponse) else 'OK'}")
-        if isinstance(wr, ExceptionResponse):
+              f"{'EXCEPTION ' + str(wr.exception_code) if isinstance(wr, PDUexception) else 'OK'}")
+        if isinstance(wr, PDUexception):
             print("    UNEXPECTED exception on a legal write")
             ok = False
 
@@ -69,7 +69,7 @@ def main() -> int:
 
         # --- 3. Deliberately invalid request: out-of-range address ------
         bad = client.read_holding_registers(address=9999, count=1, device_id=1)
-        is_exc = isinstance(bad, ExceptionResponse)
+        is_exc = isinstance(bad, PDUexception)
         print(f"[3] Read Holding Registers addr=9999 (invalid) -> "
               f"{'EXCEPTION code=' + str(bad.exception_code) if is_exc else bad}")
         if not is_exc or bad.exception_code != 2:
@@ -86,7 +86,7 @@ def main() -> int:
         # --- 5. Write Single Coil (relay 0 ON) then read it back --------
         wc = client.write_coil(address=0, value=True, device_id=1)
         print(f"[5] Write Single Coil addr=0 value=ON -> "
-              f"{'EXCEPTION' if isinstance(wc, ExceptionResponse) else 'OK'}")
+              f"{'EXCEPTION' if isinstance(wc, PDUexception) else 'OK'}")
         rc = client.read_coils(address=0, count=1, device_id=1)
         print(f"    Read Coils [0] -> {rc.bits[:1] if not rc.isError() else rc}")
         if rc.isError() or not rc.bits[0]:
@@ -95,7 +95,7 @@ def main() -> int:
         # --- 6. Write Multiple Registers ---------------------------------
         wm = client.write_registers(address=0, values=[150, 60], device_id=1)
         print(f"[6] Write Multiple Registers [0,1]=[150,60] -> "
-              f"{'EXCEPTION' if isinstance(wm, ExceptionResponse) else 'OK'}")
+              f"{'EXCEPTION' if isinstance(wm, PDUexception) else 'OK'}")
         rm = client.read_holding_registers(address=0, count=2, device_id=1)
         print(f"    Re-read holding registers [0..1] -> {rm.registers if not rm.isError() else rm}")
         if rm.isError() or rm.registers != [150, 60]:
@@ -103,7 +103,7 @@ def main() -> int:
 
         # --- 7. Write a value the device rejects (setpoint > 50.0C) ------
         wr_bad = client.write_register(address=0, value=999, device_id=1)
-        is_exc2 = isinstance(wr_bad, ExceptionResponse)
+        is_exc2 = isinstance(wr_bad, PDUexception)
         print(f"[7] Write Single Register addr=0 value=999 (over limit) -> "
               f"{'EXCEPTION code=' + str(wr_bad.exception_code) if is_exc2 else 'OK (unexpected)'}")
         if not is_exc2 or wr_bad.exception_code != 3:
