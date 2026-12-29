@@ -28,7 +28,7 @@ flowchart LR
   interrupt-driven and polling designs.
 - CMake build (static lib + CTest unit tests + examples) and an
   equivalent plain Makefile.
-- 46 unit tests, all passing, plus a real byte-level end-to-end
+- 58 unit tests and a random-input test, plus a real byte-level end-to-end
   demonstration against an independent Python `pymodbus` master over a
   POSIX pseudo-terminal.
 
