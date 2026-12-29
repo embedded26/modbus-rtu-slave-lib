@@ -296,6 +296,99 @@ static void test_bytes_during_processing_do_not_change_the_request(void)
     TEST_ASSERT_EQUAL_INT(0, memcmp(mock.tx_buf, req, sizeof(req))); /* echoes the request */
 }
 
+static void test_init_refuses_an_incomplete_configuration(void)
+{
+    modbus_slave_config_t good;
+    modbus_slave_config_t bad;
+
+    setup();
+    good = inst.config;
+
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_ERR_INVALID_ARG, modbus_slave_init(NULL, &good));
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_ERR_INVALID_ARG, modbus_slave_init(&inst, NULL));
+    bad = good;
+    bad.regmap = NULL;
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_ERR_INVALID_ARG, modbus_slave_init(&inst, &bad));
+    bad = good;
+    bad.transport.transmit = NULL;
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_ERR_INVALID_ARG, modbus_slave_init(&inst, &bad));
+    bad = good;
+    bad.slave_address = 0U;
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_ERR_INVALID_ARG, modbus_slave_init(&inst, &bad));
+    bad.slave_address = 248U;
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_ERR_INVALID_ARG, modbus_slave_init(&inst, &bad));
+    bad = good;
+    bad.baud_rate = 0U;
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_ERR_INVALID_ARG, modbus_slave_init(&inst, &bad));
+    bad = good;
+    bad.bits_per_char = 0U;
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_ERR_INVALID_ARG, modbus_slave_init(&inst, &bad));
+}
+
+static void test_timing_is_fixed_above_19200_baud(void)
+{
+    modbus_slave_config_t cfg;
+
+    setup();
+    cfg = inst.config;
+    cfg.baud_rate = 115200U;
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_OK, modbus_slave_init(&inst, &cfg));
+    TEST_ASSERT_EQUAL_INT(750U, inst.t1_5_us);
+    TEST_ASSERT_EQUAL_INT(1750U, inst.t3_5_us);
+}
+
+/* --- The 1.5-character gap ------------------------------------------ */
+
+/* Send a read request with "silence" extra microseconds before byte 5. */
+static void send_with_gap(uint32_t silence)
+{
+    uint8_t frame[8];
+    size_t i;
+
+    make_read_request(frame);
+    for (i = 0U; i < sizeof(frame); i++)
+    {
+        mock_transport_advance_us(&mock, inst.char_time_us + ((i == 4U) ? silence : 0U));
+        modbus_slave_on_byte_received(&inst, frame[i]);
+    }
+    mock_transport_advance_us(&mock, inst.t3_5_us);
+    modbus_slave_poll(&inst);
+}
+
+static void test_strict_gap_accepts_the_limit_and_rejects_more(void)
+{
+    setup();
+    modbus_slave_set_strict_gap(&inst, 1);
+
+    send_with_gap(inst.t1_5_us);
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(0U, inst.stat_gap_errors);
+
+    send_with_gap(inst.t1_5_us + 1U);
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(1U, inst.stat_gap_errors);
+
+    send_with_gap(0U); /* the next frame starts clean */
+    TEST_ASSERT_EQUAL_INT(2, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(1U, inst.stat_gap_errors);
+}
+
+static void test_strict_gap_survives_a_clock_wraparound(void)
+{
+    setup();
+    modbus_slave_set_strict_gap(&inst, 1);
+    mock_transport_advance_us(&mock, 0U - (inst.char_time_us * 4U)); /* wraps inside the frame */
+    send_with_gap(0U);
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+}
+
+static void test_a_gap_is_accepted_by_default(void)
+{
+    setup();
+    send_with_gap(inst.t1_5_us + 1U);
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -313,5 +406,10 @@ int main(void)
     RUN_TEST(test_byte_just_as_silence_expires_does_not_end_the_frame);
     RUN_TEST(test_bytes_during_transmit_are_ignored);
     RUN_TEST(test_bytes_during_processing_do_not_change_the_request);
+    RUN_TEST(test_init_refuses_an_incomplete_configuration);
+    RUN_TEST(test_timing_is_fixed_above_19200_baud);
+    RUN_TEST(test_strict_gap_accepts_the_limit_and_rejects_more);
+    RUN_TEST(test_strict_gap_survives_a_clock_wraparound);
+    RUN_TEST(test_a_gap_is_accepted_by_default);
     return UNITY_END();
 }

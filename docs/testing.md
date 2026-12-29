@@ -56,7 +56,8 @@ additionally reports pass/fail per individual test case.
   (not prematurely processed); an oversized frame is discarded; state
   returns to `IDLE` after processing; bytes delivered from inside `poll()`,
   as a receive interrupt would, neither end the current frame nor change
-  the request being executed.
+  the request being executed; with the strict gap on, a silence of exactly
+  1.5 characters is accepted and one microsecond more is not.
 - **`test_function_codes.c`**: happy path and exception path(s) for
   every one of 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10,
   including out-of-range addresses, zero/over-limit quantities, bad
@@ -66,7 +67,10 @@ additionally reports pass/fail per individual test case.
 - **`test_regmap.c`**: reads within one block, reads spanning two
   perfectly contiguous blocks, reads spanning a real gap between
   blocks (must fail), reads of a completely unmapped address,
-  read-only rejection, and coil bit-packing correctness.
+  read-only rejection, coil bit-packing, the old and new value given to a
+  change callback, and refused coil writes that must change nothing.
+- `make coverage` measures how much of `src/` these tests run and fails
+  below 95 percent of the lines.
 
 - **`fuzz_slave.c`**: random frames, most of them near the limits of the
   register map. A model, written from the Modbus specification without

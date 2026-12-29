@@ -111,6 +111,10 @@ to be called, and nothing in `src/` needs to change per target.
 - [ ] `modbus_slave_poll()` is called often enough to notice the
       inter-frame silence promptly (don't bury it behind a slow,
       blocking main-loop task).
+- [ ] `modbus_slave_set_strict_gap(&slave, 1)` is on only if every byte
+      reaches the engine within half a character time. With a receive
+      FIFO, DMA or a polling loop, leave it off: valid frames would be
+      discarded.
 - [ ] Register/coil block tables are `static` (or otherwise have a
       lifetime that outlives the `modbus_slave_t` instance) and are
       sorted by ascending `start_address` with no overlaps.

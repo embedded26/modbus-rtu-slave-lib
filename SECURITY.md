@@ -37,6 +37,5 @@ This library's own responsibility, which it takes seriously, is:
 
 ## Supported versions
 
-Only the latest commit on the `main` branch is supported; this is a
-reference library, not a versioned product with a long-term support
-policy.
+The latest release and the `main` branch receive fixes. Older releases
+do not.

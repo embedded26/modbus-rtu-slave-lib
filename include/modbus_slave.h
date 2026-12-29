@@ -125,6 +125,7 @@ typedef struct modbus_slave_s
      * IDLE or RECEIVING, poll() while PROCESSING or RESPONDING. */
     volatile size_t rx_len;
     volatile int rx_overflow;   /**< Set if more bytes arrived than rx_buf can hold. */
+    volatile int rx_gap;        /**< Set if strict_gap is on and a byte came too late. */
 
     uint8_t tx_buf[MODBUS_RTU_MAX_ADU_SIZE];
 
@@ -133,6 +134,8 @@ typedef struct modbus_slave_s
     volatile uint32_t last_byte_time_us;
     uint32_t t3_5_us;    /**< Inter-frame silence threshold, in microseconds. */
     uint32_t t1_5_us;    /**< Inter-character silence threshold, in microseconds. */
+    uint32_t char_time_us; /**< Time one character takes on the wire. */
+    int strict_gap;      /**< See modbus_slave_set_strict_gap(). */
     volatile int has_last_byte_time;
 
     /* Simple diagnostic counters, useful for tests and for runtime health
@@ -142,6 +145,7 @@ typedef struct modbus_slave_s
     uint32_t stat_crc_errors;
     uint32_t stat_address_mismatch;
     uint32_t stat_exceptions_sent;
+    uint32_t stat_gap_errors;
 } modbus_slave_t;
 
 /**
@@ -156,6 +160,18 @@ typedef struct modbus_slave_s
  *         required field is missing or out of range.
  */
 modbus_slave_status_t modbus_slave_init(modbus_slave_t *inst, const modbus_slave_config_t *config);
+
+/**
+ * @brief Discard frames with a silence of more than 1.5 characters between
+ * two bytes, as the specification requires. Off after modbus_slave_init().
+ *
+ * Turn it on only if modbus_slave_on_byte_received() runs within half a
+ * character time after each byte, such as from a receive interrupt without
+ * a FIFO. A port that delivers bytes late or in groups would lose valid
+ * frames. Without it, a frame ends only after 3.5 characters of silence, and
+ * the CRC catches damaged ones. Call it before the first byte arrives.
+ */
+void modbus_slave_set_strict_gap(modbus_slave_t *inst, int enabled);
 
 /**
  * @brief Feed one received byte into the engine (call from a UART RX

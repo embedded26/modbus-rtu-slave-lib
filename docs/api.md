@@ -80,10 +80,15 @@ Return codes (`modbus_regmap_status_t`): `MODBUS_REGMAP_OK`,
 
 ```c
 modbus_slave_status_t modbus_slave_init(modbus_slave_t *inst, const modbus_slave_config_t *config);
+void modbus_slave_set_strict_gap(modbus_slave_t *inst, int enabled);  /* optional, off by default */
 void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte);
 void modbus_slave_poll(modbus_slave_t *inst);
 modbus_slave_state_t modbus_slave_get_state(const modbus_slave_t *inst);
 ```
+
+`modbus_slave_set_strict_gap()` discards frames with more than 1.5 characters of
+silence between two bytes. Read [when it is safe](porting-guide.md#checklist)
+before turning it on.
 
 ### `modbus_slave_config_t`
 

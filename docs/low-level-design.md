@@ -62,11 +62,13 @@ fixes these at 750 us / 1750 us rather than continuing to shrink them.
 `baud_rate`/`bits_per_char` and stores them in the instance so no
 floating-point or division happens on the hot path.
 
-The 1.5-character threshold (`t1_5_us`) is computed and stored for
-future extensions (e.g. detecting a broken mid-frame gap) but the
-current implementation keys frame completion only off the 3.5-character
-silence, which is sufficient and is what real RTU masters/slaves rely
-on in practice.
+A frame ends after 3.5 characters of silence. The specification also wants
+a frame discarded if more than 1.5 characters of silence pass between two
+of its bytes. `modbus_slave_set_strict_gap(&slave, 1)` turns that on. It is
+off by default, because it needs a port that delivers every byte at once:
+with a receive FIFO, DMA or a slow polling loop, the measured gap says
+nothing about the wire, and valid frames would be lost. The CRC check
+applies in both cases. `stat_gap_errors` counts the discarded frames.
 
 ## Frame format
 

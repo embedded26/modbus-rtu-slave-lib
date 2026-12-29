@@ -442,6 +442,8 @@ modbus_slave_status_t modbus_slave_init(modbus_slave_t *inst, const modbus_slave
     {
         uint32_t char_time_us = compute_char_time_us(config->baud_rate, config->bits_per_char);
 
+        inst->char_time_us = char_time_us;
+
         if (config->baud_rate > 19200U)
         {
             /* Modbus over Serial Line spec: above 19200 bps, use the
@@ -460,8 +462,18 @@ modbus_slave_status_t modbus_slave_init(modbus_slave_t *inst, const modbus_slave
     return MODBUS_SLAVE_OK;
 }
 
+void modbus_slave_set_strict_gap(modbus_slave_t *inst, int enabled)
+{
+    if (inst != NULL)
+    {
+        inst->strict_gap = (enabled != 0) ? 1 : 0;
+    }
+}
+
 void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte)
 {
+    uint32_t now_us;
+
     if (inst == NULL)
     {
         return;
@@ -472,11 +484,21 @@ void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte)
         return; /* rx_buf belongs to modbus_slave_poll() until it is IDLE again. */
     }
 
+    now_us = inst->config.transport.get_time_us(inst->config.transport.ctx);
+
     if (inst->state != MODBUS_STATE_RECEIVING)
     {
         inst->state = MODBUS_STATE_RECEIVING;
         inst->rx_len = 0U;
         inst->rx_overflow = 0;
+        inst->rx_gap = 0;
+    }
+    else if (inst->strict_gap &&
+             ((uint32_t)(now_us - inst->last_byte_time_us) > (inst->t1_5_us + inst->char_time_us)))
+    {
+        /* Both times are taken when a byte is complete, so they are one
+         * character apart even without any silence in between. */
+        inst->rx_gap = 1;
     }
 
     if (inst->rx_len < MODBUS_RTU_MAX_ADU_SIZE)
@@ -489,7 +511,7 @@ void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte)
         inst->rx_overflow = 1;
     }
 
-    inst->last_byte_time_us = inst->config.transport.get_time_us(inst->config.transport.ctx);
+    inst->last_byte_time_us = now_us;
     inst->has_last_byte_time = 1;
 }
 
@@ -505,6 +527,12 @@ static void process_pending_frame(modbus_slave_t *inst)
     int is_broadcast;
 
     inst->stat_frames_received++;
+
+    if (inst->rx_gap)
+    {
+        inst->stat_gap_errors++;
+        return; /* Bytes with too much silence between them are not one frame. */
+    }
 
     if (inst->rx_overflow || (frame_len < MODBUS_MIN_FRAME_LEN) || (frame_len > MODBUS_RTU_MAX_ADU_SIZE))
     {

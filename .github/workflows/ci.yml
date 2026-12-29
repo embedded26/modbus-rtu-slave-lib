@@ -13,9 +13,12 @@ jobs:
   cmake-build-and-test:
     name: CMake build + CTest (ubuntu-latest)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install build tools
         run: |
@@ -35,9 +38,12 @@ jobs:
   makefile-build:
     name: Plain Makefile build (ubuntu-latest)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Build and run tests via Makefile
         run: make test
@@ -45,9 +51,12 @@ jobs:
   robustness:
     name: Sanitizers, fuzzing, static analysis and Cortex-M build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install tools
         run: |
@@ -56,6 +65,9 @@ jobs:
 
       - name: Tests with sanitizers
         run: make sanitize
+
+      - name: Test coverage
+        run: make coverage
 
       - name: Fuzz the frame parser for one minute
         run: make fuzz
@@ -69,9 +81,12 @@ jobs:
   pty-end-to-end:
     name: PTY example + pymodbus end-to-end check
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install build tools
         run: |

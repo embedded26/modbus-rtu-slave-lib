@@ -27,7 +27,7 @@ MOCK_OBJ = $(BUILD_DIR)/mock_transport.o
 TEST_NAMES = test_crc test_framing test_function_codes test_regmap fuzz_slave
 TEST_BINS  = $(patsubst %,$(BUILD_DIR)/%,$(TEST_NAMES))
 
-.PHONY: all test clean examples sanitize fuzz arm lint
+.PHONY: all test clean examples sanitize fuzz arm lint coverage
 
 all: $(LIB) $(TEST_BINS) examples
 
@@ -69,6 +69,16 @@ fuzz: | $(BUILD_DIR)
 		-fno-sanitize-recover=all test/fuzz_slave.c $(MOCK_SRC) $(LIB_SRCS) -o $(BUILD_DIR)/fuzz
 	mkdir -p $(BUILD_DIR)/corpus
 	$(BUILD_DIR)/fuzz -max_total_time=$(FUZZ_SECONDS) -max_len=2000 $(BUILD_DIR)/corpus
+
+# Line and branch coverage of src/ by the tests; fails below COVERAGE_MIN percent of lines.
+COVERAGE_MIN ?= 95
+coverage:
+	$(MAKE) test BUILD_DIR=$(BUILD_DIR)/coverage CFLAGS="$(CFLAGS) -O0 --coverage"
+	@cd $(BUILD_DIR)/coverage && gcov -b $(patsubst src/%.c,%.o,$(LIB_SRCS)) | \
+		awk -F'[:% ]+' '/^File .*src\// {f=$$2; ok=1; print} /^File/ && !/src\// {ok=0} \
+			ok && /^(Lines|Branches|Taken)/ {print "  " $$0} \
+			ok && /^Lines/ {if ($$3+0 < $(COVERAGE_MIN)) bad=1} \
+			END {if (bad) {print "Line coverage is below $(COVERAGE_MIN) percent"; exit 1}}'
 
 # Build for the smallest and a common Cortex-M; needs arm-none-eabi-gcc.
 arm:
