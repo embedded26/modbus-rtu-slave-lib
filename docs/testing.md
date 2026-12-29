@@ -11,6 +11,9 @@ flowchart TB
     D --> F[examples/pty_demo + modbus_master_test.py<br/>real byte-level end-to-end proof]
 ```
 
+A fifth program, `fuzz_slave.c`, feeds random frames to the engine and
+compares every answer with a model.
+
 Layers 1-4 are pure unit tests: no I/O, no real time, no external
 process. Layer 5 is an external, black-box proof that the compiled
 binary produces byte-correct RTU frames when driven by an independent
@@ -64,6 +67,25 @@ additionally reports pass/fail per individual test case.
   perfectly contiguous blocks, reads spanning a real gap between
   blocks (must fail), reads of a completely unmapped address,
   read-only rejection, and coil bit-packing correctness.
+
+- **`fuzz_slave.c`**: random frames, most of them near the limits of the
+  register map. A model, written from the Modbus specification without
+  using the library's code, predicts each response byte by byte and every
+  stored value. Guard words around the storage show out-of-bounds writes.
+  `make test` checks 200,000 frames with a fixed seed.
+
+## Robustness checks
+
+| Command | What it does | Needs |
+|---|---|---|
+| `make sanitize` | All tests with address and undefined-behaviour checks | gcc or clang |
+| `make fuzz` | Coverage-guided fuzzing for `FUZZ_SECONDS` (60) with the same model | clang |
+| `make lint` | Static analysis | cppcheck |
+| `make arm` | Builds for Cortex-M0 and Cortex-M4 and prints the size | arm-none-eabi-gcc |
+
+CI runs all four. The library has not been run on a physical board yet;
+interrupt timing is tested only by calling the receive function from inside
+the mock transport.
 
 ## End-to-end proof (PTY + pymodbus)
 

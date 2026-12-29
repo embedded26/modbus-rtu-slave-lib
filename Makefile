@@ -24,10 +24,10 @@ UNITY_OBJ = $(BUILD_DIR)/unity.o
 MOCK_SRC = test/mock_transport.c
 MOCK_OBJ = $(BUILD_DIR)/mock_transport.o
 
-TEST_NAMES = test_crc test_framing test_function_codes test_regmap
+TEST_NAMES = test_crc test_framing test_function_codes test_regmap fuzz_slave
 TEST_BINS  = $(patsubst %,$(BUILD_DIR)/%,$(TEST_NAMES))
 
-.PHONY: all test clean examples
+.PHONY: all test clean examples sanitize fuzz arm lint
 
 all: $(LIB) $(TEST_BINS) examples
 
@@ -56,6 +56,34 @@ examples: $(LIB) | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(INCLUDES) -Iexamples/pty_demo \
 		examples/pty_demo/demo_device.c examples/pty_demo/pty_transport.c \
 		$(LIB) -lm -o $(BUILD_DIR)/modbus_pty_demo
+
+# The whole test suite with address and undefined-behaviour checks.
+sanitize:
+	$(MAKE) test BUILD_DIR=$(BUILD_DIR)/sanitize \
+		CFLAGS="$(CFLAGS) -O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
+
+# Coverage-guided fuzzing; needs clang. FUZZ_SECONDS sets the duration.
+FUZZ_SECONDS ?= 60
+fuzz: | $(BUILD_DIR)
+	clang -std=c99 -g -O1 $(INCLUDES) -DFUZZ_LIBFUZZER -fsanitize=fuzzer,address,undefined \
+		-fno-sanitize-recover=all test/fuzz_slave.c $(MOCK_SRC) $(LIB_SRCS) -o $(BUILD_DIR)/fuzz
+	mkdir -p $(BUILD_DIR)/corpus
+	$(BUILD_DIR)/fuzz -max_total_time=$(FUZZ_SECONDS) -max_len=2000 $(BUILD_DIR)/corpus
+
+# Build for the smallest and a common Cortex-M; needs arm-none-eabi-gcc.
+arm:
+	@set -e; for cpu in cortex-m0 cortex-m4; do \
+		mkdir -p $(BUILD_DIR)/$$cpu; \
+		for src in $(LIB_SRCS); do \
+			arm-none-eabi-gcc -std=c99 -mcpu=$$cpu -mthumb -Os -ffreestanding -Wall -Wextra \
+				-Wpedantic -Wshadow -Werror -Iinclude -c $$src \
+				-o $(BUILD_DIR)/$$cpu/$$(basename $$src .c).o; \
+		done; \
+		echo "== $$cpu =="; arm-none-eabi-size -t $(BUILD_DIR)/$$cpu/*.o; \
+	done
+
+lint:
+	cppcheck --enable=warning,performance,portability --error-exitcode=1 -q -Iinclude src
 
 clean:
 	rm -rf $(BUILD_DIR)

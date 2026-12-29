@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- A random-input test that compares every response with a model of the
+  protocol, and `make sanitize`, `fuzz`, `lint` and `arm`, all run in CI.
+
 ## [0.1.0] - 2026-12-28
 First tagged release.
 
