@@ -87,9 +87,30 @@ additionally reports pass/fail per individual test case.
 | `make lint` | Static analysis | cppcheck |
 | `make arm` | Builds for Cortex-M0 and Cortex-M4 and prints the size | arm-none-eabi-gcc |
 
-CI runs all four. The library has not been run on a physical board yet;
-interrupt timing is tested only by calling the receive function from inside
-the mock transport.
+CI runs all four.
+
+## On an emulated STM32F446
+
+`make test-board` runs the firmware in `examples/stm32f446` on an emulated
+Nucleo-F446RE. The emulator executes the ARM instructions of the ELF file and
+models the chip's registers, interrupts and timers.
+`test/board/modbus_f446re.robot` checks:
+
+- every request arrives byte by byte through the USART1 interrupt, with the
+  573 us per byte of a real 19200 baud line;
+- the answer comes after 3.5 characters of silence and not before; a shorter
+  pause keeps a frame together and a longer one splits it;
+- the RS-485 driver is on for every byte sent, and off otherwise;
+- wrong checksums, other addresses, broadcasts and frames over 256 bytes;
+- a coil switches the LED pin, and the button pin is read as a discrete input.
+
+Then the pymodbus master from the next section talks to the same emulated board.
+
+The emulator does not show voltage levels, noise, the reflections and the bias of
+an RS-485 line, parity and framing errors, the tolerance of the internal
+oscillator, or the exact time that code takes. It also sends a whole answer at
+once, so the length of the last stop bit against the driver-enable pin needs an
+oscilloscope on a board. **The library has not been run on a physical board yet.**
 
 ## End-to-end proof (PTY + pymodbus)
 

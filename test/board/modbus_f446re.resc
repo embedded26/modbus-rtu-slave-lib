@@ -1,0 +1,13 @@
+:name: Modbus slave on a Nucleo-F446RE
+:description: Loads the program named in $elf.
+
+using sysbus
+
+mach create "modbus_f446re"
+include $ORIGIN/Stm32f446Exti.cs
+machine LoadPlatformDescription $ORIGIN/modbus_f446re.repl
+sysbus LoadELF $elf
+
+# A byte that is sent while the RS-485 driver is off never reaches the line
+$usart1_check="if offset == 4 and not machine.SystemBus.ReadDoubleWord(0x40020014) >> 8 & 1: self.Log(LogLevel.Error, 'sent while the RS-485 driver is off')"
+sysbus SetHookBeforePeripheralWrite usart1 $usart1_check

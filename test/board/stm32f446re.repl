@@ -1,0 +1,163 @@
+// STM32F446RE for Renode: the memory sizes, addresses and interrupt numbers of the reference manual
+// RM0390, and the clocks after reset (HSI, 16 MHz, all prescalers 1).
+// Renode has no F446 of its own. Except for EXTI, which is in Stm32f446Exti.cs, the models are the ones
+// it uses for its other STM32F4 chips.
+
+flash: Memory.MappedMemory @ sysbus 0x08000000
+    size: 0x80000
+
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x20000
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4f"
+    nvic: nvic
+    PerformanceInMips: 16
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 16000000
+    IRQ -> cpu@0
+
+dwt: Miscellaneous.DWT @ sysbus 0xE0001000
+    frequency: 16000000
+
+rcc: Miscellaneous.STM32F4_RCC @ sysbus 0x40023800
+    rtcPeripheral: rtc
+
+rtc: Timers.STM32F4_RTC @ sysbus 0x40002800
+    AlarmIRQ -> nvic@41
+
+flash_controller: MTD.STM32F4_FlashController @ {
+        sysbus 0x40023C00;
+        sysbus new Bus.BusMultiRegistration { address: 0x1FFFC000; size: 0x100; region: "optionBytes" }
+    }
+    flash: flash
+
+pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000
+
+syscfg: Miscellaneous.STM32_SYSCFG @ sysbus 0x40013800
+    [0-15] -> exti@[0-15]
+
+exti: IRQControllers.Stm32f446Exti @ sysbus 0x40013C00
+    [0-4] -> nvic@[6-10]
+    [5-9] -> exti9_5@[0-4]
+    [10-15] -> exti15_10@[0-5]
+    [16, 17, 18, 22] -> nvic@[1, 41, 42, 3]
+
+exti9_5: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 5
+    -> nvic@23
+
+exti15_10: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 6
+    -> nvic@40
+
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x40020000, +0x400>
+    numberOfAFs: 16
+    modeResetValue: 0xA8000000
+    outputSpeedResetValue: 0x0C000000
+    pullUpPullDownResetValue: 0x64000000
+    [0-15] -> syscfg#0@[0-15]
+
+gpioPortB: GPIOPort.STM32_GPIOPort @ sysbus <0x40020400, +0x400>
+    numberOfAFs: 16
+    modeResetValue: 0x00000280
+    outputSpeedResetValue: 0x000000C0
+    pullUpPullDownResetValue: 0x00000100
+    [0-15] -> syscfg#1@[0-15]
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x40020800, +0x400>
+    numberOfAFs: 16
+    [0-15] -> syscfg#2@[0-15]
+
+gpioPortD: GPIOPort.STM32_GPIOPort @ sysbus <0x40020C00, +0x400>
+    numberOfAFs: 16
+    [0-15] -> syscfg#3@[0-15]
+
+gpioPortE: GPIOPort.STM32_GPIOPort @ sysbus <0x40021000, +0x400>
+    numberOfAFs: 16
+    [0-15] -> syscfg#4@[0-15]
+
+gpioPortF: GPIOPort.STM32_GPIOPort @ sysbus <0x40021400, +0x400>
+    numberOfAFs: 16
+    [0-15] -> syscfg#5@[0-15]
+
+gpioPortG: GPIOPort.STM32_GPIOPort @ sysbus <0x40021800, +0x400>
+    numberOfAFs: 16
+    [0-15] -> syscfg#6@[0-15]
+
+gpioPortH: GPIOPort.STM32_GPIOPort @ sysbus <0x40021C00, +0x400>
+    numberOfAFs: 16
+    [0-15] -> syscfg#7@[0-15]
+
+usart1: UART.STM32_UART @ sysbus <0x40011000, +0x100>
+    frequency: 16000000
+    -> nvic@37
+
+usart2: UART.STM32_UART @ sysbus <0x40004400, +0x100>
+    frequency: 16000000
+    -> nvic@38
+
+usart3: UART.STM32_UART @ sysbus <0x40004800, +0x100>
+    frequency: 16000000
+    -> nvic@39
+
+uart4: UART.STM32_UART @ sysbus <0x40004C00, +0x100>
+    frequency: 16000000
+    -> nvic@52
+
+uart5: UART.STM32_UART @ sysbus <0x40005000, +0x100>
+    frequency: 16000000
+    -> nvic@53
+
+usart6: UART.STM32_UART @ sysbus <0x40011400, +0x100>
+    frequency: 16000000
+    -> nvic@71
+
+spi1: SPI.STM32SPI @ sysbus 0x40013000
+    series: STM32Series.F4
+    IRQ -> nvic@35
+
+spi2: SPI.STM32SPI @ sysbus 0x40003800
+    series: STM32Series.F4
+    IRQ -> nvic@36
+
+spi3: SPI.STM32SPI @ sysbus 0x40003C00
+    series: STM32Series.F4
+    IRQ -> nvic@51
+
+spi4: SPI.STM32SPI @ sysbus 0x40013400
+    series: STM32Series.F4
+    IRQ -> nvic@84
+
+timer2: Timers.STM32_Timer @ sysbus 0x40000000
+    frequency: 16000000
+    initialLimit: 0xFFFFFFFF
+    -> nvic@28
+
+timer3: Timers.STM32_Timer @ sysbus 0x40000400
+    frequency: 16000000
+    initialLimit: 0xFFFF
+    -> nvic@29
+
+timer4: Timers.STM32_Timer @ sysbus 0x40000800
+    frequency: 16000000
+    initialLimit: 0xFFFF
+    -> nvic@30
+
+timer5: Timers.STM32_Timer @ sysbus 0x40000C00
+    frequency: 16000000
+    initialLimit: 0xFFFFFFFF
+    -> nvic@50
+
+timer6: Timers.STM32_Timer @ sysbus 0x40001000
+    frequency: 16000000
+    initialLimit: 0xFFFF
+    -> nvic@54
+
+timer7: Timers.STM32_Timer @ sysbus 0x40001400
+    frequency: 16000000
+    initialLimit: 0xFFFF
+    -> nvic@55
+

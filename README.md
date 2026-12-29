@@ -57,6 +57,19 @@ pip install -r examples/tools/requirements.txt
 python3 examples/tools/modbus_master_test.py /dev/pts/3
 ```
 
+## Run it on an STM32 without the board
+
+[examples/stm32f446](examples/stm32f446) is a complete device for the
+Nucleo-F446RE: USART1 with even parity, an RS-485 driver-enable pin and a
+hardware timer, without vendor libraries. `make test-board` builds it, installs
+the [Renode](https://renode.io) emulator into `.renode` and runs the same ELF file
+that you would flash on an emulated STM32F446RE. It needs `gcc-arm-none-eabi`,
+`libnewlib-arm-none-eabi`, curl and Python 3.
+
+The example has not run on a physical board yet.
+[docs/testing.md](docs/testing.md#on-an-emulated-stm32f446) lists what the
+emulator checks and what only a board can show.
+
 ## Using the library in your own project
 
 ```c
@@ -101,7 +114,7 @@ changes. See [docs/porting-guide.md](docs/porting-guide.md).
 include/    Public headers (modbus_slave.h, modbus_transport.h, modbus_regmap.h, modbus_crc.h)
 src/        Portable implementation (no hardware-specific code)
 test/       Unit test suite (CTest), plus the deterministic mock transport
-examples/   PTY-based demo device, its test transport, and the pymodbus test-master script
+examples/   STM32F446 firmware, PTY-based demo device, and the pymodbus test-master script
 docs/       Architecture, low-level design, API reference, porting guide, testing, security, ADRs
 ```
 

@@ -1,0 +1,15 @@
+// Nucleo-F446RE with an RS-485 transceiver on USART1, for examples/stm32f446
+using "./stm32f446re.repl"
+
+led: Miscellaneous.LED @ gpioPortA 5
+
+driver: Miscellaneous.LED @ gpioPortA 8
+
+gpioPortA:
+    5 -> led@0
+    8 -> driver@0
+
+// The blue button pulls PC13 low. The board has its own pull-up.
+button: Miscellaneous.Button @ gpioPortC 13
+    invert: true
+    -> gpioPortC@13

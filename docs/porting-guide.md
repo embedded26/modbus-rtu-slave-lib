@@ -44,7 +44,8 @@ it only needs to measure the handful of milliseconds between
 consecutive bytes of one frame. Typical sources:
 
 - A hardware timer peripheral configured to count microseconds,
-  read directly as a 16/32-bit counter.
+  read directly. It must cover the full 32 bits: extend a 16-bit timer in
+  its overflow interrupt.
 - A systick/RTOS tick counter, multiplied up to microseconds if the
   tick period is coarser (make sure the resulting resolution is still
   well under one character time at your baud rate -- at 115200 bps
@@ -100,6 +101,10 @@ modbus_slave_poll(&slave);
 
 That's the entire integration surface. No other library function needs
 to be called, and nothing in `src/` needs to change per target.
+
+A complete port in one file is
+[examples/stm32f446/main.c](../examples/stm32f446/main.c): receive interrupt,
+RS-485 driver enable, "transmission complete" flag and a 32-bit microsecond timer.
 
 ## Checklist
 

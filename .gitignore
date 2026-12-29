@@ -21,6 +21,9 @@ _deps/
 *.swp
 .DS_Store
 
+# Emulator installed by make test-board
+.renode/
+
 # Python (example tooling virtualenv, if a contributor creates one)
 __pycache__/
 *.pyc

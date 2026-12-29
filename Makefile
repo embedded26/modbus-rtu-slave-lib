@@ -27,7 +27,7 @@ MOCK_OBJ = $(BUILD_DIR)/mock_transport.o
 TEST_NAMES = test_crc test_framing test_function_codes test_regmap fuzz_slave
 TEST_BINS  = $(patsubst %,$(BUILD_DIR)/%,$(TEST_NAMES))
 
-.PHONY: all test clean examples sanitize fuzz arm lint coverage
+.PHONY: all test clean examples sanitize fuzz arm lint coverage board test-board
 
 all: $(LIB) $(TEST_BINS) examples
 
@@ -92,8 +92,34 @@ arm:
 		echo "== $$cpu =="; arm-none-eabi-size -t $(BUILD_DIR)/$$cpu/*.o; \
 	done
 
+# The STM32F446 example, and its tests on an emulated Nucleo-F446RE.
+BOARD_SRCS = $(wildcard examples/stm32f446/*.c)
+BOARD_ELF  = $(BUILD_DIR)/modbus_f446re.elf
+RENODE    ?= .renode
+
+$(BOARD_ELF): $(BOARD_SRCS) $(LIB_SRCS) $(wildcard include/*.h) examples/stm32f446/stm32f446re.ld | $(BUILD_DIR)
+	arm-none-eabi-gcc -std=c99 -mcpu=cortex-m4 -mthumb -Os -g -Wall -Wextra -Wpedantic -Wshadow -Werror \
+		-Iinclude -ffunction-sections -fdata-sections -nostartfiles --specs=nano.specs \
+		-T examples/stm32f446/stm32f446re.ld -Wl,--gc-sections $(BOARD_SRCS) $(LIB_SRCS) -o $@
+	arm-none-eabi-size $@
+
+board: $(BOARD_ELF)
+
+$(RENODE)/version: tools/install-renode.sh examples/tools/requirements.txt
+	tools/install-renode.sh $(RENODE)
+	$(RENODE)/python/bin/pip install --quiet --disable-pip-version-check -r examples/tools/requirements.txt
+	touch $@
+
+test-board: $(BOARD_ELF) $(RENODE)/version
+	mkdir -p $(BUILD_DIR)/board
+	cd $(BUILD_DIR)/board && PATH="$(abspath $(RENODE))/python/bin:$$PATH" \
+		$(abspath $(RENODE))/app/renode-test $(CURDIR)/test/board/modbus_f446re.robot
+	PATH="$(abspath $(RENODE))/python/bin:$$PATH" test/board/run_pymodbus.sh $(RENODE)/app/renode $(BOARD_ELF)
+
+# The startup code compares addresses that the linker script defines.
 lint:
-	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr -q -Iinclude src
+	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr -q \
+		--suppress=comparePointers:examples/stm32f446/startup.c -Iinclude src examples/stm32f446
 
 clean:
 	rm -rf $(BUILD_DIR)
