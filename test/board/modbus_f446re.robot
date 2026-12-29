@@ -138,6 +138,22 @@ Longest Request And Too Long Frame
     Send    01 03 00 00 00 01
     Answer Should Be    01 03 02 00 DC
 
+Reset In The Middle Of A Request Leaves The Bus Free
+    Send    01 06 00 00 00 64
+    Answer Should Be    01 06 00 00 00 64
+    @{bytes}=    Frame    01 03 00 00 00 01
+    Send Bytes    @{bytes[:4]}
+    Execute Command    machine Reset
+    # Renode forgets where the program starts
+    Execute Command    sysbus LoadELF $elf
+    Execute Command    emulation RunFor "0.01"
+    Pin Should Be    ${DRIVER}    False
+    # The rest of the request that the master still sends means nothing to the device
+    Send Bytes    @{bytes[4:]}
+    There Should Be No Answer
+    Send    01 03 00 00 00 01
+    Answer Should Be    01 03 02 00 DC
+
 Counter Runs In Seconds
     Execute Command    emulation RunFor "2.5"
     Send    01 04 00 00 00 01

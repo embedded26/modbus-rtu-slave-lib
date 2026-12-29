@@ -102,6 +102,8 @@ models the chip's registers, interrupts and timers.
   pause keeps a frame together and a longer one splits it;
 - the RS-485 driver is on for every byte sent, and off otherwise;
 - wrong checksums, other addresses, broadcasts and frames over 256 bytes;
+- a reset in the middle of a request leaves the RS-485 driver off, and the next request
+  gets its answer;
 - a coil switches the LED pin, and the button pin is read as a discrete input.
 
 Then the pymodbus master from the next section talks to the same emulated board.

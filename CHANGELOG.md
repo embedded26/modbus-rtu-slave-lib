@@ -7,7 +7,7 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 - An example for the STM32F446 with interrupt reception and RS-485 driver control.
-  `make test-board` runs it on an emulated Nucleo-F446RE, also against pymodbus, and CI does too.
+  `make test-board` runs it on an emulated Nucleo-F446RE, also against pymodbus, and CI does too. The tests include a reset in the middle of a request.
 - A random-input test that compares every response with a model of the
   protocol, and `make sanitize`, `fuzz`, `lint`, `coverage` and `arm`, all run in CI.
 - `modbus_slave_set_strict_gap()` discards frames with more than 1.5 characters of
