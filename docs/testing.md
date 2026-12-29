@@ -57,7 +57,9 @@ additionally reports pass/fail per individual test case.
   returns to `IDLE` after processing; bytes delivered from inside `poll()`,
   as a receive interrupt would, neither end the current frame nor change
   the request being executed; with the strict gap on, a silence of exactly
-  1.5 characters is accepted and one microsecond more is not.
+  1.5 characters is accepted and one microsecond more is not; after a late
+  `poll()` the newest request is answered, and a frame delivered in pieces
+  is still one frame.
 - **`test_function_codes.c`**: happy path and exception path(s) for
   every one of 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10,
   including out-of-range addresses, zero/over-limit quantities, bad

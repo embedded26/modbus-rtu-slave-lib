@@ -389,6 +389,90 @@ static void test_a_gap_is_accepted_by_default(void)
     TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
 }
 
+/* --- poll() held up while the bus goes on --------------------------- */
+
+/* A whole frame at line speed, after "silence" and without any poll(). */
+static void send_unpolled(const uint8_t *frame, size_t len, uint32_t silence)
+{
+    size_t i;
+
+    mock_transport_advance_us(&mock, silence);
+    for (i = 0U; i < len; i++)
+    {
+        mock_transport_advance_us(&mock, inst.char_time_us);
+        modbus_slave_on_byte_received(&inst, frame[i]);
+    }
+}
+
+static void check_late_poll(int strict)
+{
+    /* Another slave's answer, then a request to this one. */
+    static const uint8_t other[] = {0x05, 0x06, 0x00, 0x01, 0x12, 0x34, 0xD4, 0xF9};
+    uint8_t frame[8];
+
+    setup();
+    modbus_slave_set_strict_gap(&inst, strict);
+    TEST_ASSERT_EQUAL_INT(0U, modbus_crc16(other, sizeof(other)));
+    make_read_request(frame);
+    send_unpolled(other, sizeof(other), 0U);
+    send_unpolled(frame, sizeof(frame), inst.t3_5_us);
+    mock_transport_advance_us(&mock, inst.t3_5_us);
+    modbus_slave_poll(&inst);
+
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(1U, inst.stat_frames_ok);
+    TEST_ASSERT_EQUAL_INT(1U, inst.stat_frames_missed);
+    TEST_ASSERT_EQUAL_INT(0U, inst.stat_crc_errors);
+}
+
+static void test_a_late_poll_answers_the_newest_request(void)
+{
+    check_late_poll(0);
+    check_late_poll(1);
+}
+
+static void test_a_late_poll_recovers_after_noise(void)
+{
+    uint8_t noise[MODBUS_RTU_MAX_ADU_SIZE + 1U];
+    uint8_t frame[8];
+
+    setup();
+    (void)memset(noise, 0x55, sizeof(noise));
+    make_read_request(frame);
+    send_unpolled(noise, sizeof(noise), 0U);
+    send_unpolled(frame, sizeof(frame), inst.t3_5_us);
+    mock_transport_advance_us(&mock, inst.t3_5_us);
+    modbus_slave_poll(&inst);
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+}
+
+static void test_a_frame_delivered_in_pieces_is_one_frame(void)
+{
+    uint8_t frame[8];
+
+    setup();
+    make_read_request(frame);
+    send_unpolled(frame, 5U, 0U);
+    send_unpolled(&frame[5], 3U, inst.t3_5_us * 2U);
+    mock_transport_advance_us(&mock, inst.t3_5_us);
+    modbus_slave_poll(&inst);
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(0U, inst.stat_frames_missed);
+}
+
+static void test_init_accepts_the_slaves_own_configuration(void)
+{
+    uint8_t frame[8];
+
+    setup();
+    TEST_ASSERT_EQUAL_INT(MODBUS_SLAVE_OK, modbus_slave_init(&inst, &inst.config));
+    TEST_ASSERT_EQUAL_INT(SLAVE_ADDR, inst.config.slave_address);
+    TEST_ASSERT_TRUE(inst.config.transport.transmit != NULL);
+    make_read_request(frame);
+    feed_frame_bytes_raw(&inst, &mock, frame, sizeof(frame));
+    TEST_ASSERT_EQUAL_INT(1, mock.tx_call_count);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -411,5 +495,9 @@ int main(void)
     RUN_TEST(test_strict_gap_accepts_the_limit_and_rejects_more);
     RUN_TEST(test_strict_gap_survives_a_clock_wraparound);
     RUN_TEST(test_a_gap_is_accepted_by_default);
+    RUN_TEST(test_a_late_poll_answers_the_newest_request);
+    RUN_TEST(test_a_late_poll_recovers_after_noise);
+    RUN_TEST(test_a_frame_delivered_in_pieces_is_one_frame);
+    RUN_TEST(test_init_accepts_the_slaves_own_configuration);
     return UNITY_END();
 }

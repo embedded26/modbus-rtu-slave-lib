@@ -13,6 +13,14 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - `modbus_slave_set_strict_gap()` discards frames with more than 1.5 characters of
   silence between two bytes, as the specification requires. It is off by default,
   because it needs a port that delivers each byte at once.
+- `stat_frames_missed` counts frames that a newer one replaced before `modbus_slave_poll()` ran.
+
+### Fixed
+- When `modbus_slave_poll()` was held up while the bus went on, the waiting frame and the
+  next one were joined and both lost. The newest request is now answered.
+- `modbus_slave_init(&slave, &slave.config)` restarts the slave. It used to clear its own
+  configuration and then divide by the baud rate it had just set to zero.
+- A register or coil map with more than 256 blocks no longer hides the blocks after that.
 
 ## [0.1.0] - 2026-12-28
 First tagged release.

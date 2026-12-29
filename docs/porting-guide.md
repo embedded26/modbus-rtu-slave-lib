@@ -115,7 +115,9 @@ RS-485 driver enable, "transmission complete" flag and a 32-bit microsecond time
       character time at your baud rate.
 - [ ] `modbus_slave_poll()` is called often enough to notice the
       inter-frame silence promptly (don't bury it behind a slow,
-      blocking main-loop task).
+      blocking main-loop task). If it was held up, only the newest frame
+      is answered; `stat_frames_missed` counts the others and should
+      stay at 0.
 - [ ] `modbus_slave_set_strict_gap(&slave, 1)` is on only if every byte
       reaches the engine within half a character time. With a receive
       FIFO, DMA or a polling loop, leave it off: valid frames would be

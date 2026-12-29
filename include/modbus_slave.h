@@ -146,6 +146,7 @@ typedef struct modbus_slave_s
     uint32_t stat_address_mismatch;
     uint32_t stat_exceptions_sent;
     uint32_t stat_gap_errors;
+    uint32_t stat_frames_missed; /**< Replaced by a newer frame before poll() ran. */
 } modbus_slave_t;
 
 /**
@@ -189,6 +190,10 @@ void modbus_slave_set_strict_gap(modbus_slave_t *inst, int enabled);
  * beyond MODBUS_RTU_MAX_ADU_SIZE are dropped and the
  * current frame is marked for discard once silence is detected, matching
  * typical RTU slave behavior of ignoring oversized/corrupt frames.
+ *
+ * If modbus_slave_poll() was held up and the next frame begins, that frame
+ * replaces the whole one still waiting, and stat_frames_missed counts it.
+ * This is the only case in which the function computes a CRC.
  */
 void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte);
 

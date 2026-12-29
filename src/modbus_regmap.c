@@ -4,22 +4,18 @@
  */
 #include "modbus_regmap.h"
 
-/** Defensive upper bound on blocks scanned per lookup (bounded loops). */
-#define MODBUS_REGMAP_MAX_BLOCKS ((size_t)256U)
-
 static const modbus_register_block_t *find_reg_block(const modbus_register_block_t *blocks,
                                                        size_t block_count,
                                                        uint16_t address)
 {
     size_t i;
-    size_t limit = (block_count > MODBUS_REGMAP_MAX_BLOCKS) ? MODBUS_REGMAP_MAX_BLOCKS : block_count;
 
     if (blocks == NULL)
     {
         return NULL;
     }
 
-    for (i = 0U; i < limit; i++)
+    for (i = 0U; i < block_count; i++)
     {
         const modbus_register_block_t *b = &blocks[i];
         uint32_t end = (uint32_t)b->start_address + (uint32_t)b->count; /* exclusive */
@@ -38,14 +34,13 @@ static const modbus_coil_block_t *find_coil_block(const modbus_coil_block_t *blo
                                                    uint16_t address)
 {
     size_t i;
-    size_t limit = (block_count > MODBUS_REGMAP_MAX_BLOCKS) ? MODBUS_REGMAP_MAX_BLOCKS : block_count;
 
     if (blocks == NULL)
     {
         return NULL;
     }
 
-    for (i = 0U; i < limit; i++)
+    for (i = 0U; i < block_count; i++)
     {
         const modbus_coil_block_t *b = &blocks[i];
         uint32_t end = (uint32_t)b->start_address + (uint32_t)b->count;

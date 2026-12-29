@@ -435,8 +435,14 @@ modbus_slave_status_t modbus_slave_init(modbus_slave_t *inst, const modbus_slave
         return MODBUS_SLAVE_ERR_INVALID_ARG;
     }
 
-    (void)memset(inst, 0, sizeof(*inst));
-    inst->config = *config;
+    {
+        /* Copied first: config may be &inst->config, to start again. */
+        const modbus_slave_config_t copy = *config;
+
+        (void)memset(inst, 0, sizeof(*inst));
+        inst->config = copy;
+        config = &inst->config;
+    }
     inst->state = MODBUS_STATE_IDLE;
 
     {
@@ -470,9 +476,34 @@ void modbus_slave_set_strict_gap(modbus_slave_t *inst, int enabled)
     }
 }
 
+/**
+ * @brief Tell whether a byte that comes "gap_us" after the previous one starts
+ * a new frame although modbus_slave_poll() has not collected the last one yet.
+ *
+ * Silence alone does not decide: a FIFO or DMA port may deliver one frame in
+ * pieces. The bytes held so far must also be a whole frame, or be useless.
+ */
+static int starts_new_frame(const modbus_slave_t *inst, uint32_t gap_us)
+{
+    size_t held = inst->rx_len;
+
+    if (gap_us < (inst->t3_5_us + inst->char_time_us))
+    {
+        return 0;
+    }
+    if (inst->strict_gap || inst->rx_overflow)
+    {
+        return 1;
+    }
+
+    /* The CRC over a frame and its own CRC is zero. */
+    return ((held >= MODBUS_MIN_FRAME_LEN) && (modbus_crc16(inst->rx_buf, held) == 0U)) ? 1 : 0;
+}
+
 void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte)
 {
     uint32_t now_us;
+    uint32_t gap_us;
 
     if (inst == NULL)
     {
@@ -485,6 +516,7 @@ void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte)
     }
 
     now_us = inst->config.transport.get_time_us(inst->config.transport.ctx);
+    gap_us = (uint32_t)(now_us - inst->last_byte_time_us);
 
     if (inst->state != MODBUS_STATE_RECEIVING)
     {
@@ -493,8 +525,16 @@ void modbus_slave_on_byte_received(modbus_slave_t *inst, uint8_t byte)
         inst->rx_overflow = 0;
         inst->rx_gap = 0;
     }
-    else if (inst->strict_gap &&
-             ((uint32_t)(now_us - inst->last_byte_time_us) > (inst->t1_5_us + inst->char_time_us)))
+    else if (starts_new_frame(inst, gap_us))
+    {
+        /* The bus has moved on while poll() was not running. An answer to the
+         * old frame would come too late and collide with this one. */
+        inst->rx_len = 0U;
+        inst->rx_overflow = 0;
+        inst->rx_gap = 0;
+        inst->stat_frames_missed++;
+    }
+    else if (inst->strict_gap && (gap_us > (inst->t1_5_us + inst->char_time_us)))
     {
         /* Both times are taken when a byte is complete, so they are one
          * character apart even without any silence in between. */

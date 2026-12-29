@@ -215,6 +215,24 @@ static void test_missing_arguments_are_refused(void)
                           modbus_regmap_read_coil(NULL, 0U, 0U, &bit));
 }
 
+static void test_every_block_of_a_large_map_is_found(void)
+{
+    static uint16_t values[300];
+    static modbus_register_block_t blocks[300];
+    uint16_t out = 0U;
+    uint16_t i;
+
+    for (i = 0U; i < 300U; i++)
+    {
+        values[i] = i;
+        blocks[i].start_address = (uint16_t)(i * 2U);
+        blocks[i].count = 1U;
+        blocks[i].storage = &values[i];
+    }
+    TEST_ASSERT_EQUAL_INT(MODBUS_REGMAP_OK, modbus_regmap_read_registers(blocks, 300U, 598U, 1U, &out));
+    TEST_ASSERT_EQUAL_INT(299U, out);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -229,5 +247,6 @@ int main(void)
     RUN_TEST(test_coil_change_reports_old_and_new_value);
     RUN_TEST(test_refused_coil_writes_change_nothing);
     RUN_TEST(test_missing_arguments_are_refused);
+    RUN_TEST(test_every_block_of_a_large_map_is_found);
     return UNITY_END();
 }

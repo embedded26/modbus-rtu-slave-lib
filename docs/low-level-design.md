@@ -51,6 +51,16 @@ half-duplex, so they are noise, an echo of the slave's own response, or a
 master that did not wait. Storing them would overwrite a request whose
 CRC has already been checked.
 
+### When poll() is late
+
+A flash erase or a slow task can hold up `poll()` while the bus goes on. If
+a byte arrives after a frame's worth of silence and the buffer holds a whole
+frame (its CRC is right), the byte starts a new frame and
+`stat_frames_missed` goes up. Otherwise the two would be joined, fail the
+CRC, and a request that could still be answered would be lost. Without a whole frame in
+the buffer the byte is appended, because a port with a FIFO or DMA may
+deliver one frame in pieces.
+
 ### Timing calculation
 
 Per the Modbus over Serial Line specification, the inter-character
