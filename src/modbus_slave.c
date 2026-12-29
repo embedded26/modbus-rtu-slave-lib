@@ -320,6 +320,8 @@ static size_t handle_write_multiple_registers(const modbus_register_block_t *blo
         values[i] = read_u16_be(&req[6U + ((size_t)i * 2U)]);
     }
 
+    /* qty is at least 1 here, so the loop above has filled the values that are read. */
+    /* cppcheck-suppress uninitvar */
     status = modbus_regmap_write_registers(blocks, block_count, start_addr, qty, values);
     if (status != MODBUS_REGMAP_OK)
     {

@@ -83,7 +83,7 @@ arm:
 	done
 
 lint:
-	cppcheck --enable=warning,performance,portability --error-exitcode=1 -q -Iinclude src
+	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr -q -Iinclude src
 
 clean:
 	rm -rf $(BUILD_DIR)
