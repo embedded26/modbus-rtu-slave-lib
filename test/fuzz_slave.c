@@ -90,7 +90,7 @@ static const modbus_regmap_t regmap = {
 static uint16_t model_regs[65536];
 static uint8_t model_coils[65536];
 
-static int reg_mapped(uint32_t a) { return (a < 140U) || ((a >= 200U) && (a < 205U)) || (a >= 65530U); }
+static int reg_mapped(uint32_t a) { return (a < 140U) || ((a >= 200U) && (a < 205U)) || ((a >= 65530U) && (a <= 65535U)); }
 static int coil_mapped(uint32_t a) { return (a < 256U) || (a >= 65528U); }
 static uint16_t input_value(uint32_t a) { return (uint16_t)(0x1100U + a); }
 static uint8_t discrete_value(uint32_t a) { return (uint8_t)((0xA5BU >> a) & 1U); }
@@ -134,6 +134,13 @@ static void check_memory(void)
 
 #define BIT(code) (1U << (code)) /* set of allowed exception codes */
 
+/** The exception that writing @p value to register @p a must give, or 0. */
+static unsigned write_fault(uint32_t a, uint32_t value)
+{
+    if (!reg_mapped(a) || ((a >= 200U) && (a < 205U))) { return BIT(2); }
+    return ((a >= 10U) && (a < 140U) && (value >= 1000U)) ? BIT(3) : 0U;
+}
+
 /**
  * Apply a request to the model and build the expected response in @p out.
  * Returns its length, or 0 with the allowed exception codes in @p exc.
@@ -148,7 +155,7 @@ static size_t model_request(const uint8_t *req, size_t len, uint8_t *out, unsign
     int is_bits = (fc == 1U) || (fc == 2U);
 
     *exc = 0U;
-    if (!(((fc >= 1U) && (fc <= 6U)) || (fc == 15U) || (fc == 16U)))
+    if (!(((fc >= 1U) && (fc <= 6U)) || (fc == 15U) || (fc == 16U) || (fc == 22U) || (fc == 23U)))
     {
         *exc = BIT(1);
         return 0U;
@@ -161,6 +168,64 @@ static size_t model_request(const uint8_t *req, size_t len, uint8_t *out, unsign
     start = be16(&req[1]);
     qty = be16(&req[3]);
     out[0] = fc;
+
+    if (fc == 22U)
+    {
+        uint32_t and_mask = qty;
+        uint32_t value = 0U;
+
+        if (len != 7U)
+        {
+            *exc = BIT(3);
+            return 0U;
+        }
+        for (i = 0U; i < 16U; i++) /* bit by bit: from the register or from the OR mask */
+        {
+            uint32_t from = (((and_mask >> i) & 1U) != 0U) ? model_regs[start] : be16(&req[5]);
+
+            value |= from & (1U << i);
+        }
+        *exc = write_fault(start, value);
+        if (*exc != 0U)
+        {
+            return 0U;
+        }
+        model_regs[start] = (uint16_t)value;
+        (void)memcpy(&out[1], &req[1], 6U);
+        return 7U;
+    }
+    if (fc == 23U)
+    {
+        uint32_t to;
+        uint32_t count;
+
+        if ((len < 10U) || (qty == 0U) || (qty > 125U))
+        {
+            *exc = BIT(3);
+            return 0U;
+        }
+        to = be16(&req[5]);
+        count = be16(&req[7]);
+        if ((count == 0U) || (count > 121U) || (req[9] != (2U * count)) || (len != (10U + (2U * count))))
+        {
+            *exc = BIT(3);
+            return 0U;
+        }
+        for (i = 0U; i < qty; i++) { *exc |= reg_mapped(start + i) ? 0U : BIT(2); }
+        for (i = 0U; i < count; i++) { *exc |= write_fault(to + i, be16(&req[10U + (2U * i)])); }
+        if (*exc != 0U)
+        {
+            return 0U; /* and nothing may have changed */
+        }
+        for (i = 0U; i < count; i++) { model_regs[to + i] = (uint16_t)be16(&req[10U + (2U * i)]); }
+        out[1] = (uint8_t)(2U * qty);
+        for (i = 0U; i < qty; i++)
+        {
+            out[2U + (2U * i)] = (uint8_t)(model_regs[start + i] >> 8);
+            out[3U + (2U * i)] = (uint8_t)model_regs[start + i];
+        }
+        return 2U + (2U * qty);
+    }
 
     if (fc <= 4U)
     {
@@ -476,7 +541,7 @@ static uint32_t near_an_edge(void)
  * hardly ever pass the first checks. Returns the record length. */
 static size_t random_record(uint8_t *rec)
 {
-    static const uint8_t codes[] = {1U, 2U, 3U, 4U, 5U, 6U, 15U, 16U};
+    static const uint8_t codes[] = {1U, 2U, 3U, 4U, 5U, 6U, 15U, 16U, 22U, 23U};
     uint8_t *f = &rec[2];
     uint32_t qty = (rnd(4U) == 0U) ? near_an_edge() : (1U + rnd((rnd(2U) == 0U) ? 8U : 130U));
     uint32_t start = near_an_edge();
@@ -491,13 +556,35 @@ static size_t random_record(uint8_t *rec)
     }
     else
     {
-        f[1] = codes[rnd(8U)];
+        f[1] = codes[rnd(10U)];
         f[2] = (uint8_t)(start >> 8);
         f[3] = (uint8_t)start;
         if (f[1] == 5U) { qty = (rnd(8U) == 0U) ? rnd(65536U) : ((rnd(2U) == 0U) ? 0xFF00U : 0U); }
         f[4] = (uint8_t)(qty >> 8);
         f[5] = (uint8_t)qty;
-        if (f[1] >= 15U)
+        if (f[1] == 22U)
+        {
+            len = 8U;
+            /* Usually a result that the validator accepts. */
+            if (rnd(4U) != 0U) { f[4] = 0U; f[6] = (uint8_t)rnd(3U); }
+        }
+        else if (f[1] == 23U)
+        {
+            uint32_t to = near_an_edge();
+            uint32_t count = (rnd(8U) == 0U) ? (119U + rnd(5U)) : (1U + rnd((rnd(2U) == 0U) ? 8U : 121U));
+
+            f[6] = (uint8_t)(to >> 8);
+            f[7] = (uint8_t)to;
+            f[8] = 0U;
+            f[9] = (uint8_t)count;
+            f[10] = (uint8_t)(2U * count);
+            len = 11U + (2U * count);
+            if (rnd(4U) != 0U)
+            {
+                for (i = 11U; i < len; i += 2U) { f[i] = (uint8_t)rnd(3U); }
+            }
+        }
+        else if (f[1] >= 15U)
         {
             uint32_t bytes = (f[1] == 15U) ? ((qty + 7U) / 8U) : (qty * 2U);
 

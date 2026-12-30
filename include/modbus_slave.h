@@ -52,7 +52,9 @@ typedef enum modbus_function_code_e
     MODBUS_FC_WRITE_SINGLE_COIL = 0x05,
     MODBUS_FC_WRITE_SINGLE_REGISTER = 0x06,
     MODBUS_FC_WRITE_MULTIPLE_COILS = 0x0F,
-    MODBUS_FC_WRITE_MULTIPLE_REGISTERS = 0x10
+    MODBUS_FC_WRITE_MULTIPLE_REGISTERS = 0x10,
+    MODBUS_FC_MASK_WRITE_REGISTER = 0x16,
+    MODBUS_FC_READ_WRITE_MULTIPLE_REGISTERS = 0x17
 } modbus_function_code_t;
 
 /** Modbus exception codes (returned in the response with the function

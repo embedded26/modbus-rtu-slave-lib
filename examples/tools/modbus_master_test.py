@@ -46,7 +46,7 @@ def check_tcp_stream(address: tuple[str, int]) -> bool:
     """What a well-behaved client library does not send."""
     ok = True
 
-    # --- 8. Two and a half requests in one segment, then the rest -------
+    # --- 10. Two and a half requests in one segment, then the rest -------
     with socket.create_connection(address, timeout=2) as sock:
         first, second, third = (bytes([0, n]) + READ_SETPOINT[2:] for n in (1, 2, 3))
         sock.sendall(first + second + third[:5])
@@ -54,24 +54,24 @@ def check_tcp_stream(address: tuple[str, int]) -> bool:
         sock.sendall(third[5:])
         answers += receive(sock, 11)
         good = [answers[n:n + 9] for n in (0, 11, 22)] == [bytes([0, n, 0, 0, 0, 5, 255, 3, 2]) for n in (1, 2, 3)]
-        print(f"[8] Three requests in two pieces -> {'answered in order' if good else answers.hex()}")
+        print(f"[10] Three requests in two pieces -> {'answered in order' if good else answers.hex()}")
         ok &= good
 
-    # --- 9. A header with an impossible length ---------------------------
+    # --- 11. A header with an impossible length ---------------------------
     with socket.create_connection(address, timeout=2) as sock:
         sock.sendall(bytes([0, 1, 0, 0, 0xFF, 0xFF, 1]))
         good = closed_by_server(sock)
-        print(f"[9] Impossible length -> {'connection closed' if good else 'STILL OPEN'}")
+        print(f"[11] Impossible length -> {'connection closed' if good else 'STILL OPEN'}")
         ok &= good
 
-    # --- 10. More clients than the server has places for ------------------
+    # --- 12. More clients than the server has places for ------------------
     socks = [socket.create_connection(address, timeout=2) for _ in range(5)]
     try:
         good = closed_by_server(socks[0])
         for sock in socks[1:]:
             sock.sendall(READ_SETPOINT)
             good &= len(receive(sock, 11)) == 11
-        print(f"[10] Fifth client -> {'replaces the oldest one, the others go on' if good else 'UNEXPECTED'}")
+        print(f"[12] Fifth client -> {'replaces the oldest one, the others go on' if good else 'UNEXPECTED'}")
         ok &= good
     finally:
         for sock in socks:
@@ -167,6 +167,21 @@ def main() -> int:
               f"{'EXCEPTION code=' + str(wr_bad.exception_code) if is_exc2 else 'OK (unexpected)'}")
         if not is_exc2 or wr_bad.exception_code != 3:
             print("    Expected ILLEGAL_DATA_VALUE (3) exception, did not get one")
+            ok = False
+
+        # --- 8. Mask Write Register: 150 = 0x96, AND 0xF0, OR 0x05 -> 0x95 --
+        mw = client.mask_write_register(address=0, and_mask=0x00F0, or_mask=0x0005, device_id=1)
+        rm2 = client.read_holding_registers(address=0, count=1, device_id=1)
+        print(f"[8] Mask Write Register addr=0 -> {mw if mw.isError() else 'OK'}, "
+              f"register is now {rm2.registers if not rm2.isError() else rm2}")
+        if mw.isError() or rm2.isError() or rm2.registers != [0x95]:
+            ok = False
+
+        # --- 9. Read/Write Multiple Registers: the write comes first ------
+        rw = client.readwrite_registers(read_address=0, read_count=2, write_address=1, values=[70], device_id=1)
+        print(f"[9] Read/Write Multiple Registers, write [1]=70, read [0..1] -> "
+              f"{rw.registers if not rw.isError() else rw}")
+        if rw.isError() or rw.registers != [0x95, 70]:
             ok = False
 
     finally:

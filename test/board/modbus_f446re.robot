@@ -58,6 +58,14 @@ Registers Are Read And Written
     Send    01 03 00 00 00 02
     Answer Should Be    01 03 04 00 96 00 3C
 
+Masked Write And Combined Read And Write
+    # 0x00DC with AND 0x00F0 and OR 0x0005 is 0x00D5
+    Send    01 16 00 00 00 F0 00 05
+    Answer Should Be    01 16 00 00 00 F0 00 05
+    # The write comes first, so the answer has the new second register
+    Send    01 17 00 00 00 02 00 01 00 01 02 00 3C
+    Answer Should Be    01 17 04 00 D5 00 3C
+
 Refused Values And Addresses Get An Exception
     # 50.1 C is above the limit
     Send    01 06 00 00 01 F5

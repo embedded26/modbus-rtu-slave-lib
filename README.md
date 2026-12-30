@@ -17,7 +17,7 @@ flowchart LR
 
 ## Features
 
-- Function codes 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10, with
+- Function codes 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10, 0x16, 0x17, with
   correct Modbus exception responses (Illegal Function, Illegal Data
   Address, Illegal Data Value, Slave Device Failure).
 - Modbus TCP for any network stack. The library opens no sockets: you pass
@@ -34,7 +34,7 @@ flowchart LR
   interrupt-driven and polling designs.
 - CMake build (static lib + CTest unit tests + examples) and an
   equivalent plain Makefile.
-- 76 unit tests and a random-input test, plus a real byte-level end-to-end
+- 87 unit tests and a random-input test, plus a real byte-level end-to-end
   demonstration against an independent Python `pymodbus` master, over a
   POSIX pseudo-terminal and over TCP.
 

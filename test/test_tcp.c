@@ -153,6 +153,28 @@ static void test_longest_response_and_longest_message(void)
     TEST_ASSERT_EQUAL_INT(MODBUS_EXC_ILLEGAL_DATA_VALUE, sent[8]);
 }
 
+static void test_read_write_multiple_registers_at_its_limits(void)
+{
+    /* Read registers 0 to 124 and write registers 4 to 124, the most of each. */
+    uint8_t req[7U + 10U + 242U] = {0, 3, 0, 0, 0, 253, 1, 0x17, 0, 0, 0, 125, 0, 4, 0, 121, 242};
+    size_t i;
+
+    setup();
+    for (i = 0U; i < 242U; i++)
+    {
+        req[17U + i] = (uint8_t)(i + 1U);
+    }
+    TEST_ASSERT_EQUAL_INT(MODBUS_TCP_OK, modbus_tcp_receive(&conn, req, sizeof(req)));
+    TEST_ASSERT_EQUAL_INT(259, sent_len);
+    TEST_ASSERT_EQUAL_INT(253, sent[5]);
+    TEST_ASSERT_EQUAL_INT(0x17, sent[7]);
+    TEST_ASSERT_EQUAL_INT(250, sent[8]);
+    TEST_ASSERT_EQUAL_MEMORY(&read_resp[9], &sent[9], 4U); /* registers 0 and 1, not written */
+    TEST_ASSERT_EQUAL_MEMORY(&req[17], &sent[17], 242U);
+    TEST_ASSERT_EQUAL_INT(0x0102, holding[4]);
+    TEST_ASSERT_EQUAL_INT(0xF1F2, holding[124]);
+}
+
 static void test_other_protocol_is_skipped_without_an_answer(void)
 {
     uint8_t other[] = {0, 1, 0, 1, 0, 6, 1, 0x06, 0, 0, 0, 99}; /* would write register 0 */
@@ -266,6 +288,7 @@ int main(void)
     RUN_TEST(test_exception_response);
     RUN_TEST(test_shortest_message_is_answered);
     RUN_TEST(test_longest_response_and_longest_message);
+    RUN_TEST(test_read_write_multiple_registers_at_its_limits);
     RUN_TEST(test_other_protocol_is_skipped_without_an_answer);
     RUN_TEST(test_impossible_length_closes_the_connection);
     RUN_TEST(test_failed_send_closes_the_connection);

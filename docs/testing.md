@@ -62,11 +62,13 @@ additionally reports pass/fail per individual test case.
   `poll()` the newest request is answered, and a frame delivered in pieces
   is still one frame.
 - **`test_function_codes.c`**: happy path and exception path(s) for
-  every one of 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10,
+  every one of 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10, 0x16, 0x17,
   including out-of-range addresses, zero/over-limit quantities, bad
   coil wire values, write-validator rejection, writes to read-only
   blocks, bad byte-count fields, and -- importantly -- that a rejected
-  multi-register/multi-coil write has **zero** partial side effects.
+  multi-register/multi-coil write has **zero** partial side effects. 0x16 is
+  checked with the example of the specification, and 0x17 must write before it
+  reads and write nothing if the read range is wrong.
 - **`test_regmap.c`**: reads within one block, reads spanning two
   perfectly contiguous blocks, reads spanning a real gap between
   blocks (must fail), reads of a completely unmapped address,
@@ -74,7 +76,7 @@ additionally reports pass/fail per individual test case.
   change callback, and refused coil writes that must change nothing.
 - **`test_tcp.c`**: the header of the response for every unit identifier; a
   request cut at every position; several requests in one piece; the shortest
-  and the longest message; another protocol is skipped; an impossible length
+  and the longest message; 0x17 with the most registers it allows; another protocol is skipped; an impossible length
   and a failed `send()` end the connection; RTU and TCP on one map.
 - `make coverage` measures how much of `src/` these tests run and fails
   below 95 percent of the lines.
@@ -151,12 +153,14 @@ path or the TCP address that the demo prints, and checks:
 6. Write Multiple Registers + re-read round-trips correctly.
 7. Read Holding Registers at a deliberately out-of-range address
    returns `ILLEGAL_DATA_ADDRESS` (exception code 2).
+8. Mask Write Register changes only the bits that the masks select.
+9. Read/Write Multiple Registers returns the value it has just written.
 
 On TCP it also uses plain sockets for what pymodbus does not send:
 
-8. Three requests in two pieces are answered in order.
-9. An impossible length closes the connection.
-10. A fifth client replaces the connection that was unused for the longest
+10. Three requests in two pieces are answered in order.
+11. An impossible length closes the connection.
+12. A fifth client replaces the connection that was unused for the longest
     time, and the others go on.
 
 The TCP server has run on Linux only. **It has not been tested with lwIP or on a

@@ -1,7 +1,7 @@
 /**
  * @file test_function_codes.c
  * @brief Happy-path and exception-path tests for every supported Modbus
- * function code (0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10).
+ * function code (0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10, 0x16, 0x17).
  */
 #include "unity.h"
 #include "test_helpers.h"
@@ -377,6 +377,201 @@ static void test_fc10_write_too_many_registers_is_illegal_value(void)
     TEST_ASSERT_EQUAL_INT(MODBUS_EXC_ILLEGAL_DATA_VALUE, mock.tx_buf[2]);
 }
 
+/* --- 0x16 Mask Write Register ---------------------------------------------- */
+
+static void expect_exception(uint8_t function_code, modbus_exception_code_t code)
+{
+    TEST_ASSERT_EQUAL_INT(5, mock.tx_len);
+    TEST_ASSERT_EQUAL_INT((function_code | 0x80), mock.tx_buf[1]);
+    TEST_ASSERT_EQUAL_INT(code, mock.tx_buf[2]);
+}
+
+static void test_fc16_example_of_the_specification(void)
+{
+    /* Register 4 holds 0x12. AND 0xF2, OR 0x25 must give 0x17. */
+    uint8_t req[] = {SLAVE_ADDR, 0x16, 0x00, 0x04, 0x00, 0xF2, 0x00, 0x25};
+
+    setup();
+    holding_storage[4] = 0x0012U;
+    feed_frame_bytes(&inst, &mock, req, sizeof(req));
+
+    TEST_ASSERT_EQUAL_INT(sizeof(req) + 2U, mock.tx_len);
+    TEST_ASSERT_EQUAL_MEMORY(req, mock.tx_buf, sizeof(req)); /* echoes request */
+    TEST_ASSERT_EQUAL_INT(0x0017, holding_storage[4]);
+    TEST_ASSERT_EQUAL_INT(1, change_calls);
+    TEST_ASSERT_EQUAL_INT(4, last_changed_address);
+    TEST_ASSERT_EQUAL_INT(0x0012, last_old_value);
+    TEST_ASSERT_EQUAL_INT(0x0017, last_new_value);
+}
+
+static void test_fc16_validator_sees_the_result_and_not_the_masks(void)
+{
+    /* Both masks are far above the limit of 1000, the result 0x0103 is not. */
+    uint8_t good[] = {SLAVE_ADDR, 0x16, 0x00, 0x02, 0xFF, 0xF0, 0xFF, 0x03};
+    /* Setting bit 15 gives a result above the limit. */
+    uint8_t bad[] = {SLAVE_ADDR, 0x16, 0x00, 0x02, 0x7F, 0xFF, 0x80, 0x00};
+
+    setup();
+    holding_storage[2] = 0x0100U;
+    feed_frame_bytes(&inst, &mock, good, sizeof(good));
+    TEST_ASSERT_EQUAL_MEMORY(good, mock.tx_buf, sizeof(good));
+    TEST_ASSERT_EQUAL_INT(0x0103, holding_storage[2]);
+
+    feed_frame_bytes(&inst, &mock, bad, sizeof(bad));
+    expect_exception(0x16U, MODBUS_EXC_ILLEGAL_DATA_VALUE);
+    TEST_ASSERT_EQUAL_INT(0x0103, holding_storage[2]); /* unchanged */
+}
+
+static void test_fc16_read_only_or_unmapped_is_illegal_data_address(void)
+{
+    uint8_t read_only[] = {SLAVE_ADDR, 0x16, 0x00, 0x64, 0x00, 0x00, 0x00, 0x01};
+    uint8_t unmapped[] = {SLAVE_ADDR, 0x16, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x01};
+
+    setup();
+    feed_frame_bytes(&inst, &mock, read_only, sizeof(read_only));
+    expect_exception(0x16U, MODBUS_EXC_ILLEGAL_DATA_ADDRESS);
+    TEST_ASSERT_EQUAL_INT(0, readonly_storage[0]);
+
+    setup();
+    feed_frame_bytes(&inst, &mock, unmapped, sizeof(unmapped));
+    expect_exception(0x16U, MODBUS_EXC_ILLEGAL_DATA_ADDRESS);
+}
+
+static void test_fc16_wrong_length_is_illegal_value(void)
+{
+    uint8_t req[] = {SLAVE_ADDR, 0x16, 0x00, 0x04, 0x00, 0x00, 0x00, 0x25, 0x00};
+
+    setup();
+    feed_frame_bytes(&inst, &mock, req, sizeof(req) - 2U);
+    expect_exception(0x16U, MODBUS_EXC_ILLEGAL_DATA_VALUE);
+
+    setup();
+    feed_frame_bytes(&inst, &mock, req, sizeof(req));
+    expect_exception(0x16U, MODBUS_EXC_ILLEGAL_DATA_VALUE);
+    TEST_ASSERT_EQUAL_INT(0, holding_storage[4]);
+}
+
+static void test_fc16_broadcast_is_applied_without_an_answer(void)
+{
+    uint8_t req[] = {MODBUS_BROADCAST_ADDRESS, 0x16, 0x00, 0x04, 0x00, 0xF2, 0x00, 0x25};
+
+    setup();
+    holding_storage[4] = 0x0012U;
+    feed_frame_bytes(&inst, &mock, req, sizeof(req));
+
+    TEST_ASSERT_EQUAL_INT(0, mock.tx_call_count);
+    TEST_ASSERT_EQUAL_INT(0x0017, holding_storage[4]);
+}
+
+/* --- 0x17 Read/Write Multiple Registers ------------------------------------- */
+
+static void test_fc17_writes_before_it_reads(void)
+{
+    /* Read registers 1..4, write registers 2..3: the answer holds the new values. */
+    uint8_t req[] = {SLAVE_ADDR, 0x17, 0x00, 0x01, 0x00, 0x04, 0x00, 0x02, 0x00, 0x02, 0x04,
+                     0x01, 0x02, 0x03, 0x03};
+    const uint8_t resp[] = {SLAVE_ADDR, 0x17, 0x08, 0x00, 0x0B, 0x01, 0x02, 0x03, 0x03, 0x00, 0x0E};
+
+    setup();
+    holding_storage[1] = 11U;
+    holding_storage[2] = 12U;
+    holding_storage[3] = 13U;
+    holding_storage[4] = 14U;
+    feed_frame_bytes(&inst, &mock, req, sizeof(req));
+
+    TEST_ASSERT_EQUAL_INT(sizeof(resp) + 2U, mock.tx_len);
+    TEST_ASSERT_EQUAL_MEMORY(resp, mock.tx_buf, sizeof(resp));
+    TEST_ASSERT_EQUAL_INT(0x0102, holding_storage[2]);
+    TEST_ASSERT_EQUAL_INT(0x0303, holding_storage[3]);
+    TEST_ASSERT_EQUAL_INT(2, change_calls);
+}
+
+static void test_fc17_reads_a_read_only_block(void)
+{
+    uint8_t req[] = {SLAVE_ADDR, 0x17, 0x00, 0x64, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x02, 0x00, 0x07};
+    const uint8_t resp[] = {SLAVE_ADDR, 0x17, 0x04, 0xAB, 0xCD, 0x12, 0x34};
+
+    setup();
+    readonly_storage[0] = 0xABCDU;
+    readonly_storage[1] = 0x1234U;
+    feed_frame_bytes(&inst, &mock, req, sizeof(req));
+
+    TEST_ASSERT_EQUAL_MEMORY(resp, mock.tx_buf, sizeof(resp));
+    TEST_ASSERT_EQUAL_INT(7, holding_storage[0]);
+}
+
+static void test_fc17_bad_read_range_writes_nothing(void)
+{
+    /* Registers 9..10: the second one is not mapped. The write part is valid. */
+    uint8_t req[] = {SLAVE_ADDR, 0x17, 0x00, 0x09, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x02, 0x00, 0x07};
+
+    setup();
+    feed_frame_bytes(&inst, &mock, req, sizeof(req));
+
+    expect_exception(0x17U, MODBUS_EXC_ILLEGAL_DATA_ADDRESS);
+    TEST_ASSERT_EQUAL_INT(0, holding_storage[0]);
+    TEST_ASSERT_EQUAL_INT(0, change_calls);
+}
+
+static void test_fc17_rejected_write_is_atomic(void)
+{
+    /* The second value, 10000, is above the limit of the validator. */
+    uint8_t value[] = {SLAVE_ADDR, 0x17, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x04,
+                       0x00, 0x05, 0x27, 0x10};
+    uint8_t read_only[] = {SLAVE_ADDR, 0x17, 0x00, 0x00, 0x00, 0x01, 0x00, 0x64, 0x00, 0x01, 0x02, 0x00, 0x05};
+
+    setup();
+    feed_frame_bytes(&inst, &mock, value, sizeof(value));
+    expect_exception(0x17U, MODBUS_EXC_ILLEGAL_DATA_VALUE);
+    TEST_ASSERT_EQUAL_INT(0, holding_storage[0]);
+    TEST_ASSERT_EQUAL_INT(0, change_calls);
+
+    setup();
+    feed_frame_bytes(&inst, &mock, read_only, sizeof(read_only));
+    expect_exception(0x17U, MODBUS_EXC_ILLEGAL_DATA_ADDRESS);
+    TEST_ASSERT_EQUAL_INT(0, readonly_storage[0]);
+}
+
+static void test_fc17_bad_quantity_or_length_is_illegal_value(void)
+{
+    /* Each row differs from a valid request in one place. */
+    static const struct
+    {
+        uint8_t read_qty;
+        uint8_t write_qty;
+        uint8_t byte_count;
+        size_t data_len;
+    } bad[] = {
+        {0U, 1U, 2U, 2U},     {126U, 1U, 2U, 2U}, /* read 1 to 125 */
+        {1U, 0U, 0U, 0U},     {1U, 122U, 244U, 0U}, /* write 1 to 121 */
+        {1U, 1U, 1U, 2U},     {1U, 1U, 4U, 4U},   /* byte count is not 2 * quantity */
+        {1U, 1U, 2U, 1U},     {1U, 1U, 2U, 3U},   /* less and more data than announced */
+    };
+    size_t i;
+
+    for (i = 0U; i < (sizeof(bad) / sizeof(bad[0])); i++)
+    {
+        uint8_t req[16] = {SLAVE_ADDR, 0x17};
+
+        req[5] = bad[i].read_qty;
+        req[9] = bad[i].write_qty;
+        req[10] = bad[i].byte_count;
+        req[12] = 7U;
+        setup();
+        feed_frame_bytes(&inst, &mock, req, 11U + bad[i].data_len);
+        expect_exception(0x17U, MODBUS_EXC_ILLEGAL_DATA_VALUE);
+        TEST_ASSERT_EQUAL_INT(0, holding_storage[0]);
+    }
+
+    {
+        uint8_t no_byte_count[] = {SLAVE_ADDR, 0x17, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01};
+
+        setup();
+        feed_frame_bytes(&inst, &mock, no_byte_count, sizeof(no_byte_count));
+        expect_exception(0x17U, MODBUS_EXC_ILLEGAL_DATA_VALUE);
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -399,5 +594,15 @@ int main(void)
     RUN_TEST(test_fc10_write_multiple_registers_happy_path);
     RUN_TEST(test_fc10_write_multiple_registers_atomic_on_rejection);
     RUN_TEST(test_fc10_write_too_many_registers_is_illegal_value);
+    RUN_TEST(test_fc16_example_of_the_specification);
+    RUN_TEST(test_fc16_validator_sees_the_result_and_not_the_masks);
+    RUN_TEST(test_fc16_read_only_or_unmapped_is_illegal_data_address);
+    RUN_TEST(test_fc16_wrong_length_is_illegal_value);
+    RUN_TEST(test_fc16_broadcast_is_applied_without_an_answer);
+    RUN_TEST(test_fc17_writes_before_it_reads);
+    RUN_TEST(test_fc17_reads_a_read_only_block);
+    RUN_TEST(test_fc17_bad_read_range_writes_nothing);
+    RUN_TEST(test_fc17_rejected_write_is_atomic);
+    RUN_TEST(test_fc17_bad_quantity_or_length_is_illegal_value);
     return UNITY_END();
 }

@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- Function code 0x16, Mask Write Register, on RTU and TCP.
+- Function code 0x17, Read/Write Multiple Registers, on RTU and TCP. The write comes before the read,
+  and a request with a wrong read range writes nothing.
+
 ## [3.1.0] - 2026-12-30
 
 ### Added

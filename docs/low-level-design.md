@@ -199,7 +199,17 @@ integrator should expect:
    mutate storage. A write that is rejected partway through therefore
    has zero side effects, which is what an application's "atomic
    setpoint update" almost always wants.
-5. **No heap, no recursion, bounded loops everywhere.** The worst-case
+5. **Read/Write Multiple Registers (0x17) changes nothing unless it can also
+   answer.** The specification says that the write comes before the read. The
+   handler therefore reads the requested range once to find out whether it is
+   mapped, then writes, then reads again for the answer. Without the first
+   read, a bad read address would give an exception after the write had already
+   been applied, and the master could not tell.
+6. **Mask Write Register (0x16) is one read and one write of the register.**
+   Both happen in the same call, so no other request can come in between. If
+   an interrupt of the application changes the same register, the application
+   must guard it, as for every other write.
+7. **No heap, no recursion, bounded loops everywhere.** The worst-case
    loop bound in any function is a compile-time constant (`MODBUS_RTU_MAX_ADU_SIZE`,
    `MODBUS_MAX_READ_REGISTERS`, a block-count array length, etc.), which
    is what makes worst-case execution time analyzable on a bare-metal

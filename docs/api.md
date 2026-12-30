@@ -156,11 +156,18 @@ RTU and TCP support the same ones.
 | 0x06 | Write Single Register | addr(2) value(2) | echo of request |
 | 0x0F | Write Multiple Coils | start(2) qty(2) byte_count(1) data(byte_count) | start(2) qty(2) |
 | 0x10 | Write Multiple Registers | start(2) qty(2) byte_count(1) data(byte_count) | start(2) qty(2) |
+| 0x16 | Mask Write Register | addr(2) and_mask(2) or_mask(2) | echo of request |
+| 0x17 | Read/Write Multiple Registers | read_start(2) read_qty(2) write_start(2) write_qty(2) byte_count(1) data(byte_count) | byte_count(1) regs(read_qty*2) |
+
+0x16 and 0x17 work on holding registers. 0x16 sets the register to
+`(value AND and_mask) OR (or_mask AND NOT and_mask)`, and the `validate` callback
+gets that result. 0x17 writes first and then reads, so registers in both ranges
+are returned with their new values.
 
 Limits enforced by the engine (`ILLEGAL_DATA_VALUE` if exceeded): read
 coils/discrete inputs 1-2000, read registers 1-125, write multiple
-coils 1-1968, write multiple registers 1-123 -- these are the limits
-defined by the Modbus Application Protocol specification, not
+coils 1-1968, write multiple registers 1-123, and for 0x17 read 1-125 and
+write 1-121 -- these are the limits defined by the Modbus Application Protocol specification, not
 arbitrary choices.
 
 Exception codes (`modbus_exception_code_t`): `MODBUS_EXC_ILLEGAL_FUNCTION`

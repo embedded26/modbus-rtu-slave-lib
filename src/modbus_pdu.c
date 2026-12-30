@@ -16,6 +16,7 @@
 #define MODBUS_MAX_READ_REGISTERS ((uint16_t)125U)
 #define MODBUS_MAX_WRITE_COILS ((uint16_t)1968U)
 #define MODBUS_MAX_WRITE_REGISTERS ((uint16_t)123U)
+#define MODBUS_MAX_READ_WRITE_REGISTERS ((uint16_t)121U) /* the write part of 0x17 */
 
 #define MODBUS_COIL_ON_WIRE ((uint16_t)0xFF00U)
 #define MODBUS_COIL_OFF_WIRE ((uint16_t)0x0000U)
@@ -313,6 +314,112 @@ static size_t handle_write_multiple_registers(const modbus_register_block_t *blo
     return 5U;
 }
 
+static size_t handle_mask_write_register(const modbus_register_block_t *blocks, size_t block_count,
+                                          const uint8_t *req, size_t req_len,
+                                          uint8_t *tx, modbus_exception_code_t *exc)
+{
+    uint16_t addr;
+    uint16_t and_mask;
+    uint16_t or_mask;
+    uint16_t value = 0U;
+    modbus_regmap_status_t status;
+
+    if (req_len != 7U) /* func + addr(2) + and_mask(2) + or_mask(2) */
+    {
+        *exc = MODBUS_EXC_ILLEGAL_DATA_VALUE;
+        return 0U;
+    }
+
+    addr = read_u16_be(&req[1]);
+    and_mask = read_u16_be(&req[3]);
+    or_mask = read_u16_be(&req[5]);
+
+    status = modbus_regmap_read_registers(blocks, block_count, addr, 1U, &value);
+    if (status == MODBUS_REGMAP_OK)
+    {
+        /* A bit set in and_mask keeps its value, any other is taken from or_mask. */
+        value = (uint16_t)((value & and_mask) | (or_mask & (uint16_t)~and_mask));
+        status = modbus_regmap_write_register(blocks, block_count, addr, value);
+    }
+    if (status != MODBUS_REGMAP_OK)
+    {
+        *exc = regmap_status_to_exception(status);
+        return 0U;
+    }
+
+    (void)memcpy(tx, req, req_len);
+    return req_len;
+}
+
+static size_t handle_read_write_multiple_registers(const modbus_register_block_t *blocks, size_t block_count,
+                                                    const uint8_t *req, size_t req_len,
+                                                    uint8_t *tx, modbus_exception_code_t *exc)
+{
+    uint16_t read_addr;
+    uint16_t read_qty;
+    uint16_t write_addr;
+    uint16_t write_qty;
+    uint8_t byte_count;
+    uint16_t values[MODBUS_MAX_READ_REGISTERS]; /* also holds the values to write, which are fewer */
+    uint16_t i;
+    modbus_regmap_status_t status;
+
+    if (req_len < 10U) /* func + read start(2) + qty(2) + write start(2) + qty(2) + bytecount(1) */
+    {
+        *exc = MODBUS_EXC_ILLEGAL_DATA_VALUE;
+        return 0U;
+    }
+
+    read_addr = read_u16_be(&req[1]);
+    read_qty = read_u16_be(&req[3]);
+    write_addr = read_u16_be(&req[5]);
+    write_qty = read_u16_be(&req[7]);
+    byte_count = req[9];
+
+    if ((read_qty == 0U) || (read_qty > MODBUS_MAX_READ_REGISTERS) ||
+        (write_qty == 0U) || (write_qty > MODBUS_MAX_READ_WRITE_REGISTERS))
+    {
+        *exc = MODBUS_EXC_ILLEGAL_DATA_VALUE;
+        return 0U;
+    }
+    if (((uint16_t)byte_count != (uint16_t)(write_qty * 2U)) || (req_len != (size_t)10U + (size_t)byte_count))
+    {
+        *exc = MODBUS_EXC_ILLEGAL_DATA_VALUE;
+        return 0U;
+    }
+
+    /* The write comes first, but a request that cannot be answered must not
+     * change anything. So find out now if the registers can be read. */
+    status = modbus_regmap_read_registers(blocks, block_count, read_addr, read_qty, values);
+    if (status == MODBUS_REGMAP_OK)
+    {
+        for (i = 0U; i < write_qty; i++)
+        {
+            values[i] = read_u16_be(&req[10U + ((size_t)i * 2U)]);
+        }
+        status = modbus_regmap_write_registers(blocks, block_count, write_addr, write_qty, values);
+    }
+    if (status == MODBUS_REGMAP_OK)
+    {
+        /* Read again: the write, or a change callback, may have set these registers. */
+        status = modbus_regmap_read_registers(blocks, block_count, read_addr, read_qty, values);
+    }
+    if (status != MODBUS_REGMAP_OK)
+    {
+        *exc = regmap_status_to_exception(status);
+        return 0U;
+    }
+
+    tx[0] = req[0];
+    tx[1] = (uint8_t)(read_qty * 2U);
+    for (i = 0U; i < read_qty; i++)
+    {
+        write_u16_be(&tx[2U + ((size_t)i * 2U)], values[i]);
+    }
+
+    return (size_t)2U + ((size_t)read_qty * 2U);
+}
+
 size_t modbus_pdu_dispatch(const modbus_regmap_t *regmap, const uint8_t *req, size_t req_len, uint8_t *tx)
 {
     uint8_t function_code = req[0];
@@ -344,6 +451,12 @@ size_t modbus_pdu_dispatch(const modbus_regmap_t *regmap, const uint8_t *req, si
             break;
         case MODBUS_FC_WRITE_MULTIPLE_REGISTERS:
             resp_len = handle_write_multiple_registers(regmap->holding_regs, regmap->holding_reg_block_count, req, req_len, tx, &exc);
+            break;
+        case MODBUS_FC_MASK_WRITE_REGISTER:
+            resp_len = handle_mask_write_register(regmap->holding_regs, regmap->holding_reg_block_count, req, req_len, tx, &exc);
+            break;
+        case MODBUS_FC_READ_WRITE_MULTIPLE_REGISTERS:
+            resp_len = handle_read_write_multiple_registers(regmap->holding_regs, regmap->holding_reg_block_count, req, req_len, tx, &exc);
             break;
         default:
             exc = MODBUS_EXC_ILLEGAL_FUNCTION;
