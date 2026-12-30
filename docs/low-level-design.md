@@ -114,7 +114,7 @@ flowchart TD
     D -- no --> DROP2[Discard, no response]
     D -- yes --> E{address == self or 0?}
     E -- no --> DROP3[Discard, no response]
-    E -- yes --> F[dispatch_pdu: function-code handler]
+    E -- yes --> F[modbus_pdu_dispatch: function-code handler]
     F --> G{Handler succeeded?}
     G -- yes --> H{address == 0 broadcast?}
     G -- no --> I[Build exception response]
@@ -125,10 +125,55 @@ flowchart TD
     L -- no --> M[Transmit exception response]
 ```
 
+## Modbus TCP
+
+Every message starts with a header, all fields high byte first:
+
+| Bytes | Field | Request | Response |
+|---|---|---|---|
+| 0-1 | Transaction identifier | chosen by the client | copied |
+| 2-3 | Protocol identifier | 0 | 0 |
+| 4-5 | Length | number of bytes that follow, 2 to 254 | set |
+| 6 | Unit identifier | usually 255, 0 or 1 | copied |
+| 7- | PDU | function code and data | as on RTU |
+
+There is no CRC and no timing. TCP is a stream, so one read can return part
+of a request or several. `modbus_tcp_receive()` therefore collects bytes in
+two steps: the first 6, which contain the length, and then as many as the
+length says.
+
+```mermaid
+flowchart TD
+    A[Bytes from the connection] --> B{6 bytes held?}
+    B -- no --> W[Wait for more]
+    B -- yes --> C{Length 2 to 254?}
+    C -- no --> X[Ask to close the connection]
+    C -- yes --> D{Message complete?}
+    D -- no --> W
+    D -- yes --> E{Protocol 0?}
+    E -- no --> S[Skip the message]
+    E -- yes --> F[modbus_pdu_dispatch, send response]
+    F -- send failed --> X
+    F -- sent --> A
+    S --> A
+```
+
+- **The length is checked before anything behind it is stored**, so a message
+  always fits into the 260-byte buffer.
+- **A bad length ends the connection.** The guide does not say what to do.
+  Skipping up to 65535 bytes, or searching for something that looks like a
+  header, could execute data as a request.
+- **The unit identifier is copied and not checked.** A TCP server is addressed
+  by its IP address, and the guide lets clients send 255 or 0. Many send 1.
+- **Requests are executed one after the other**, in the order of arrival, so
+  the "server busy" exception is never needed.
+- **`modbus_tcp_conn_t` has two 260-byte buffers**, about 560 bytes for each
+  connection.
+
 ## Design decisions with observable consequences
 
 These are deliberate, documented choices (also called out as comments
-in `src/modbus_slave.c`), because they affect what a test or an
+in `src/`), because they affect what a test or an
 integrator should expect:
 
 1. **A structurally unparseable frame gets no response at all**, not an

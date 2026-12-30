@@ -7,13 +7,20 @@
  * Otherwise it brings its own main() with a seeded generator, so that the
  * same checks run in the normal test suite: fuzz_slave [frames] [seed].
  *
- * Input format: any number of [mode][length][bytes...] records. Mode bit 0
- * appends a valid CRC, bit 1 replaces the address by the slave's own, and
- * bit 2 replaces it by the broadcast address.
+ * Input format: any number of [mode][length][bytes...] records.
+ *
+ * Mode bit 3 clear: an RTU frame. Bit 0 appends a valid CRC, bit 1 replaces
+ * the address by the slave's own, and bit 2 replaces it by the broadcast
+ * address.
+ *
+ * Mode bit 3 set: bytes of one TCP connection, delivered in pieces whose size
+ * comes from bits 4 to 7. Bit 0 puts a valid header in front, so that the
+ * record is one request: unit identifier and PDU.
  */
 #include "mock_transport.h"
 #include "modbus_crc.h"
 #include "modbus_slave.h"
+#include "modbus_tcp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -290,6 +297,109 @@ static void run_frame(modbus_slave_t *inst, mock_transport_state_t *mock, const 
     check_memory();
 }
 
+/* The TCP connection. "carry" holds the bytes after the last complete message,
+ * as the model sees the stream. */
+static modbus_tcp_conn_t tcp_conn;
+static uint8_t tcp_out[16384];
+static size_t tcp_out_len;
+static uint8_t carry[600];
+static size_t carry_len;
+
+static int tcp_send(void *ctx, const uint8_t *data, size_t len)
+{
+    (void)ctx;
+    CHECK((len >= 9U) && (len <= 260U) && (len <= (sizeof(tcp_out) - tcp_out_len)));
+    (void)memcpy(&tcp_out[tcp_out_len], data, len);
+    tcp_out_len += len;
+    return 0;
+}
+
+static void open_tcp(void)
+{
+    const modbus_tcp_config_t cfg = {&regmap, tcp_send, NULL};
+
+    CHECK(modbus_tcp_init(&tcp_conn, &cfg) == MODBUS_TCP_OK);
+    carry_len = 0U;
+}
+
+/** Feed bytes to the connection, then compare all answers with the model. */
+static void run_tcp(const uint8_t *data, size_t len, size_t piece)
+{
+    static uint8_t want[300];
+    modbus_tcp_status_t status = MODBUS_TCP_OK;
+    int want_close = 0;
+    size_t pos;
+    size_t out = 0U;
+
+    tcp_out_len = 0U;
+    for (pos = 0U; pos < len; pos += piece)
+    {
+        size_t n = ((len - pos) < piece) ? (len - pos) : piece;
+
+        status = modbus_tcp_receive(&tcp_conn, &data[pos], n);
+        CHECK((status == MODBUS_TCP_OK) || (status == MODBUS_TCP_ERR_CLOSE));
+    }
+
+    CHECK(len <= (sizeof(carry) - carry_len));
+    (void)memcpy(&carry[carry_len], data, len);
+    carry_len += len;
+    pos = 0U;
+    while ((carry_len - pos) >= 6U)
+    {
+        const uint8_t *msg = &carry[pos];
+        size_t length = be16(&msg[4]);
+        size_t want_len;
+        unsigned exc;
+
+        if ((length < 2U) || (length > 254U))
+        {
+            want_close = 1;
+            break;
+        }
+        if ((carry_len - pos) < (6U + length))
+        {
+            break;
+        }
+        pos += 6U + length;
+        if (be16(&msg[2]) != 0U)
+        {
+            continue; /* another protocol: no answer */
+        }
+
+        want_len = model_request(&msg[7], length - 1U, want, &exc);
+        CHECK((tcp_out_len - out) >= 9U);
+        CHECK(memcmp(&tcp_out[out], msg, 4U) == 0);
+        CHECK(tcp_out[out + 6U] == msg[6]);
+        if (want_len > 0U)
+        {
+            CHECK(be16(&tcp_out[out + 4U]) == (want_len + 1U));
+            CHECK((tcp_out_len - out) >= (7U + want_len));
+            CHECK(memcmp(&tcp_out[out + 7U], want, want_len) == 0);
+            out += 7U + want_len;
+        }
+        else
+        {
+            CHECK(be16(&tcp_out[out + 4U]) == 3U);
+            CHECK(tcp_out[out + 7U] == (uint8_t)(msg[7] | 0x80U));
+            CHECK((tcp_out[out + 8U] < 8U) && ((exc & BIT(tcp_out[out + 8U])) != 0U));
+            out += 9U;
+        }
+    }
+    CHECK(out == tcp_out_len); /* and no answer more */
+    CHECK((status == MODBUS_TCP_ERR_CLOSE) == (want_close != 0));
+    check_memory();
+
+    if (want_close)
+    {
+        open_tcp();
+    }
+    else
+    {
+        carry_len -= pos;
+        (void)memmove(carry, &carry[pos], carry_len);
+    }
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
@@ -306,6 +416,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     cfg.baud_rate = 19200U;
     cfg.bits_per_char = 11U;
     CHECK(modbus_slave_init(&inst, &cfg) == MODBUS_SLAVE_OK);
+    open_tcp();
 
     while ((size - pos) > 2U)
     {
@@ -318,6 +429,16 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         if (len == 0U) { continue; }
         (void)memcpy(frame, &data[pos], len);
         pos += len;
+        if ((mode & 8U) != 0U)
+        {
+            uint8_t msg[6 + 260] = {(uint8_t)pos, mode, 0U, 0U, 0U, (uint8_t)len};
+            size_t head = ((mode & 1U) != 0U) ? 6U : 0U;
+
+            if (head != 0U) { open_tcp(); } /* in step again, whatever came before */
+            (void)memcpy(&msg[head], frame, len);
+            run_tcp(msg, head + len, ((mode >> 4) == 15U) ? sizeof(msg) : (1U + (size_t)(mode >> 4)));
+            continue;
+        }
         if ((mode & 2U) != 0U) { frame[0] = SLAVE_ADDR; }
         if ((mode & 4U) != 0U) { frame[0] = MODBUS_BROADCAST_ADDRESS; }
         if ((mode & 1U) != 0U)
@@ -392,6 +513,23 @@ static size_t random_record(uint8_t *rec)
         if (rnd(20U) == 0U) { len = 1U + rnd((uint32_t)len); } /* cut off */
     }
     rec[1] = (uint8_t)len;
+    if (rnd(3U) == 0U)
+    {
+        rec[0] = (uint8_t)(8U | (rnd(16U) << 4) | 1U);
+        if ((rnd(4U) == 0U) && (len <= 249U))
+        {
+            /* The same request with a header of its own, which may be wrong. The
+             * stream then goes on, so a cut-off record joins the next one. */
+            (void)memmove(&f[6], f, len);
+            (void)memset(f, 0, 6U);
+            f[1] = (uint8_t)rnd(256U);
+            f[5] = (uint8_t)len;
+            if (rnd(10U) == 0U) { f[rnd(6U)] = (uint8_t)rnd(256U); }
+            rec[0] &= 0xFEU;
+            len += 6U;
+            rec[1] = (uint8_t)len;
+        }
+    }
     return len + 2U;
 }
 

@@ -3,6 +3,18 @@
 All notable changes to this project are documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- Modbus TCP: `modbus_tcp.h` serves the register map on TCP connections. It works with any
+  network stack, and RTU and TCP can share one map.
+- `modbus_tcp_demo`, an example server for several clients on POSIX sockets. CI tests it with pymodbus.
+
+### Changed
+- The function codes moved from `src/modbus_slave.c` to `src/modbus_pdu.c`, which RTU and TCP share.
+  A project that lists the source files itself must add `src/modbus_pdu.c`, and `src/modbus_tcp.c` for TCP.
+  The behaviour and the API of the RTU slave are unchanged.
+
 ## [3.0.0] - 2026-12-30
 
 ### Added

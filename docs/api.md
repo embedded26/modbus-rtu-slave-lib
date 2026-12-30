@@ -109,9 +109,44 @@ before turning it on.
   `MODBUS_STATE_PROCESSING`, `MODBUS_STATE_RESPONDING` -- see
   [low-level-design.md](low-level-design.md) for the state diagram.
 
-### Function codes and exceptions
+## `modbus_tcp.h`
 
-| Code | Name | Request layout (after address+function) | Success response layout |
+```c
+modbus_tcp_status_t modbus_tcp_init(modbus_tcp_conn_t *conn, const modbus_tcp_config_t *config);
+modbus_tcp_status_t modbus_tcp_receive(modbus_tcp_conn_t *conn, const uint8_t *data, size_t len);
+```
+
+One `modbus_tcp_conn_t` belongs to one TCP connection. Call
+`modbus_tcp_init()` when the connection opens, and `modbus_tcp_receive()` with
+the bytes that arrive, in pieces of any size. It answers every request that
+is complete before it returns. See
+[porting-guide.md](porting-guide.md#modbus-tcp) for what the application adds.
+
+### `modbus_tcp_config_t`
+
+| Field | Meaning |
+|---|---|
+| `regmap` | The register map, as for the RTU slave. The two may use the same one. |
+| `send` | `int send(void *ctx, const uint8_t *data, size_t len)`. Must take the whole response, by sending or by queueing a copy, and return 0. Any other result ends the connection. |
+| `ctx` | Passed to `send`, such as a socket. May be `NULL`. |
+
+### Return codes
+
+| `modbus_tcp_status_t` | Meaning |
+|---|---|
+| `MODBUS_TCP_OK` | Go on, also if a request is still incomplete. |
+| `MODBUS_TCP_ERR_CLOSE` | Close the connection: the header has an impossible length, or `send` failed. Further data is ignored until `modbus_tcp_init()`. |
+| `MODBUS_TCP_ERR_INVALID_ARG` | A pointer, the map or `send` is missing. |
+
+The counters `stat_frames_received`, `stat_frames_ok`, `stat_exceptions_sent`
+and `stat_frames_discarded` in `modbus_tcp_conn_t` may be read.
+`MODBUS_TCP_PORT` is 502, the registered port.
+
+## Function codes and exceptions
+
+RTU and TCP support the same ones.
+
+| Code | Name | Request layout (after the function code) | Success response layout |
 |---|---|---|---|
 | 0x01 | Read Coils | start_addr(2) qty(2) | byte_count(1) coil_bits(ceil(qty/8)) |
 | 0x02 | Read Discrete Inputs | start_addr(2) qty(2) | byte_count(1) bits(ceil(qty/8)) |

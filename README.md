@@ -3,14 +3,15 @@
 [![CI](https://github.com/embedded26/modbus-rtu-slave-lib/actions/workflows/ci.yml/badge.svg)](https://github.com/embedded26/modbus-rtu-slave-lib/actions/workflows/ci.yml)
 
 A portable, transport-agnostic embedded C library implementing a
-**Modbus RTU slave** device, suitable for bare-metal microcontrollers
+**Modbus slave** device for **RTU** (serial) and **TCP**, suitable for bare-metal microcontrollers
 with no RTOS or libc dependency beyond `<stdint.h>`/`<string.h>`.
 Written following the spirit of MISRA C: no dynamic allocation, no
 recursion, bounded loops, explicit fixed-width types.
 
 ```mermaid
 flowchart LR
-    M[Modbus RTU Master<br/>SCADA / PLC / HMI] <-- "RS-485" --> S["This library<br/>(runs on any MCU)"]
+    M[Modbus master<br/>SCADA / PLC / HMI] <-- "RTU over RS-485" --> S["This library<br/>(runs on any MCU)"]
+    M <-- "TCP over your network stack" --> S
     S --> APP[Your application<br/>sensors / actuators]
 ```
 
@@ -19,7 +20,10 @@ flowchart LR
 - Function codes 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10, with
   correct Modbus exception responses (Illegal Function, Illegal Data
   Address, Illegal Data Value, Slave Device Failure).
-- Broadcast address (0) handled per spec: processed, no response sent.
+- Modbus TCP for any network stack. The library opens no sockets: you pass
+  it the received bytes, and it finds and answers the requests. RTU and TCP
+  can serve the same register map at the same time.
+- Broadcast address (0) on RTU handled per spec: processed, no response sent.
 - Table-driven CRC16 (Modbus polynomial 0xA001), verified against
   published Modbus CRC16 test vectors.
 - Transport abstraction: the library never touches a UART register
@@ -30,9 +34,9 @@ flowchart LR
   interrupt-driven and polling designs.
 - CMake build (static lib + CTest unit tests + examples) and an
   equivalent plain Makefile.
-- 58 unit tests and a random-input test, plus a real byte-level end-to-end
-  demonstration against an independent Python `pymodbus` master over a
-  POSIX pseudo-terminal.
+- 76 unit tests and a random-input test, plus a real byte-level end-to-end
+  demonstration against an independent Python `pymodbus` master, over a
+  POSIX pseudo-terminal and over TCP.
 
 ## Quickstart
 
@@ -57,6 +61,14 @@ test-master script:
 # prints, e.g.: MODBUS_PTY_PATH=/dev/pts/3
 pip install -r examples/tools/requirements.txt
 python3 examples/tools/modbus_master_test.py /dev/pts/3
+```
+
+The same device as a TCP server:
+
+```sh
+./build/examples/modbus_tcp_demo &
+# prints: MODBUS_TCP_LISTENING=127.0.0.1:1502
+python3 examples/tools/modbus_master_test.py 127.0.0.1:1502
 ```
 
 ## Run it on an STM32 without the board
@@ -100,6 +112,27 @@ void uart_rx_isr(uint8_t byte) { modbus_slave_on_byte_received(&slave, byte); }
 void main_loop_tick(void)      { modbus_slave_poll(&slave); }
 ```
 
+For Modbus TCP, keep one `modbus_tcp_conn_t` per connection and pass it what
+your network stack receives:
+
+```c
+#include "modbus_tcp.h"
+
+static modbus_tcp_conn_t conn;
+
+/* my_send(ctx, data, len) sends or queues all bytes and returns 0. */
+void on_connect(void *socket)
+{
+    const modbus_tcp_config_t cfg = { &regmap, my_send, socket };
+    modbus_tcp_init(&conn, &cfg);
+}
+
+void on_data(void *socket, const uint8_t *data, size_t len)
+{
+    if (modbus_tcp_receive(&conn, data, len) != MODBUS_TCP_OK) { my_close(socket); }
+}
+```
+
 See [docs/api.md](docs/api.md) for the full API and
 [docs/porting-guide.md](docs/porting-guide.md) for what a new
 MCU/transport port needs to implement.
@@ -113,10 +146,10 @@ changes. See [docs/porting-guide.md](docs/porting-guide.md).
 ## Repository layout
 
 ```
-include/    Public headers (modbus_slave.h, modbus_transport.h, modbus_regmap.h, modbus_crc.h)
+include/    Public headers (modbus_slave.h, modbus_tcp.h, modbus_transport.h, modbus_regmap.h, modbus_crc.h)
 src/        Portable implementation (no hardware-specific code)
 test/       Unit test suite (CTest), plus the deterministic mock transport
-examples/   STM32F446 firmware, PTY-based demo device, and the pymodbus test-master script
+examples/   STM32F446 firmware, RTU and TCP demo devices, and the pymodbus test-master script
 docs/       Architecture, low-level design, API reference, porting guide, testing, security, ADRs
 ```
 

@@ -1,6 +1,6 @@
 /**
  * @file modbus_regmap.h
- * @brief Static, no-malloc register/coil map for a Modbus RTU slave.
+ * @brief Static, no-malloc register/coil map for a Modbus slave, on RTU and TCP.
  *
  * An application describes its data model as a small number of
  * "blocks" (contiguous address ranges), each backed by application-owned

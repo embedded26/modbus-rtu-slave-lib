@@ -20,6 +20,10 @@ Consequences that follow directly from this:
 - Traffic is plaintext: anyone able to tap the bus (or the
   gateway/converter in front of it) can observe every register value.
 
+Modbus TCP is worse in this respect: every host that can reach the port can do
+all of this, from any distance. The protocol variant with TLS and
+certificates ("Modbus/TCP Security") is not implemented here.
+
 ## What this library does to stay safe anyway
 
 Within the scope of a protocol that offers no security primitives, the
@@ -51,15 +55,23 @@ library still guarantees:
   library's extension point for anything resembling
   "authorization," since the protocol itself has none.
 
+- **One TCP client cannot use up the library.** Each connection has its own
+  fixed buffer, and a header with an impossible length ends the connection.
+  How many connections there are, and how long a silent one may stay, is up to
+  the application.
+
 ## Mitigations that are the integrator's responsibility
 
-Because Modbus RTU cannot authenticate or encrypt on its own, real
+Because Modbus cannot authenticate or encrypt on its own, real
 security has to be added at a layer this library does not and cannot
 control:
 
 - **Physical/network segmentation.** Keep the RS-485 bus (or any
   serial-to-Ethernet gateway exposing it) on an isolated control
   network, not reachable from a corporate LAN or the internet.
+- **Never expose the TCP port to the internet**, and do not listen on an
+  interface that does not need it. Allow only the addresses of your masters, in
+  a firewall or before `modbus_tcp_init()`.
 - **Gateway-level access control.** If a protocol gateway bridges this
   slave to Modbus TCP or another network protocol, enforce source
   IP/allow-listing and rate limiting at the gateway, not here.

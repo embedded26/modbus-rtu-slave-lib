@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 If you find a security issue in this library (for example, a crafted
-Modbus RTU frame that causes a buffer overrun, an infinite loop, or
+Modbus frame or TCP stream that causes a buffer overrun, an infinite loop, or
 undefined behavior), please open a private report via GitHub's "Report a
 vulnerability" flow on this repository's Security tab rather than a
 public issue. Include:
@@ -17,9 +17,10 @@ allow a reasonable amount of time for a response.
 
 ## Scope and known limitations
 
-Modbus RTU, as a protocol, has **no built-in authentication, authorization,
+Modbus, as a protocol, has **no built-in authentication, authorization,
 or encryption**. Any device on the same RS-485 bus (or any process that
-can write to the serial port a production system uses) can issue reads
+can write to the serial port a production system uses, or any host that can
+reach the TCP port) can issue reads
 and writes to every register this library exposes. This is inherent to
 the Modbus protocol itself, not a defect in this implementation -- see
 `docs/security.md` for a full discussion and the mitigations that are the

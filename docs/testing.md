@@ -8,15 +8,16 @@ flowchart TB
     B[test_regmap.c<br/>register/coil accessors, gaps, atomicity] --> D
     C[test_framing.c<br/>state machine edge cases] --> D
     E[test_function_codes.c<br/>every FC: happy path + exceptions] --> D
-    D --> F[examples/pty_demo + modbus_master_test.py<br/>real byte-level end-to-end proof]
+    G[test_tcp.c<br/>TCP stream, header, closing] --> D
+    D --> F[RTU and TCP demos + modbus_master_test.py<br/>real byte-level end-to-end proof]
 ```
 
 A fifth program, `fuzz_slave.c`, feeds random frames to the engine and
 compares every answer with a model.
 
-Layers 1-4 are pure unit tests: no I/O, no real time, no external
-process. Layer 5 is an external, black-box proof that the compiled
-binary produces byte-correct RTU frames when driven by an independent
+The programs in `test/` are pure unit tests: no I/O, no real time, no external
+process. The last layer is an external, black-box proof that the compiled
+binaries produce byte-correct responses when driven by an independent
 Modbus master implementation (`pymodbus`).
 
 ## Running the unit tests
@@ -71,13 +72,18 @@ additionally reports pass/fail per individual test case.
   blocks (must fail), reads of a completely unmapped address,
   read-only rejection, coil bit-packing, the old and new value given to a
   change callback, and refused coil writes that must change nothing.
+- **`test_tcp.c`**: the header of the response for every unit identifier; a
+  request cut at every position; several requests in one piece; the shortest
+  and the longest message; another protocol is skipped; an impossible length
+  and a failed `send()` end the connection; RTU and TCP on one map.
 - `make coverage` measures how much of `src/` these tests run and fails
   below 95 percent of the lines.
 
 - **`fuzz_slave.c`**: random frames, most of them near the limits of the
   register map. A model, written from the Modbus specification without
   using the library's code, predicts each response byte by byte and every
-  stored value. Guard words around the storage show out-of-bounds writes.
+  stored value. A third of the records go through a TCP connection in pieces of
+  different sizes, some with a damaged header. Guard words around the storage show out-of-bounds writes.
   `make test` checks 200,000 frames with a fixed seed.
 
 ## Robustness checks
@@ -116,7 +122,7 @@ oscillator, or the exact time that code takes. It also sends a whole answer at
 once, so the length of the last stop bit against the driver-enable pin needs an
 oscilloscope on a board. **The library has not been run on a physical board yet.**
 
-## End-to-end proof (PTY + pymodbus)
+## End-to-end proof (pymodbus)
 
 ```sh
 cmake -B build && cmake --build build
@@ -124,12 +130,16 @@ cmake -B build && cmake --build build
 # prints: MODBUS_PTY_PATH=/dev/pts/N
 pip install -r examples/tools/requirements.txt
 python3 examples/tools/modbus_master_test.py /dev/pts/N
+
+./build/examples/modbus_tcp_demo &
+# prints: MODBUS_TCP_LISTENING=127.0.0.1:1502
+python3 examples/tools/modbus_master_test.py 127.0.0.1:1502
 ```
 
 `examples/tools/modbus_master_test.py` is a thin `pymodbus`-based
-Modbus RTU *master* used purely as an external validation tool (it is
+Modbus *master* used purely as an external validation tool (it is
 not part of the C library or its build). It connects to the PTY slave
-path the demo prints, and checks:
+path or the TCP address that the demo prints, and checks:
 
 1. Read Holding Registers returns the device's real default values.
 2. Write Single Register followed by Read Holding Registers reflects
@@ -141,6 +151,16 @@ path the demo prints, and checks:
 6. Write Multiple Registers + re-read round-trips correctly.
 7. Read Holding Registers at a deliberately out-of-range address
    returns `ILLEGAL_DATA_ADDRESS` (exception code 2).
+
+On TCP it also uses plain sockets for what pymodbus does not send:
+
+8. Three requests in two pieces are answered in order.
+9. An impossible length closes the connection.
+10. A fifth client replaces the connection that was unused for the longest
+    time, and the others go on.
+
+The TCP server has run on Linux only. **It has not been tested with lwIP or on a
+microcontroller yet.**
 
 This is also run in CI (see `.github/workflows/ci.yml`, job
 `pty-end-to-end`) on every push and pull request.

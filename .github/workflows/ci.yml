@@ -110,7 +110,7 @@ jobs:
           path: build-make/board
 
   pty-end-to-end:
-    name: PTY example + pymodbus end-to-end check
+    name: RTU and TCP examples + pymodbus end-to-end check
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -155,3 +155,17 @@ jobs:
       - name: Stop the demo device
         if: always()
         run: kill "$(cat demo.pid)" 2>/dev/null || true
+
+      - name: Drive the TCP demo server with the same script
+        run: |
+          ./build/examples/modbus_tcp_demo 1502 > tcp_stdout.log 2> tcp_stderr.log &
+          echo $! > tcp.pid
+          for i in $(seq 1 20); do
+            if grep -q MODBUS_TCP_LISTENING tcp_stdout.log; then break; fi
+            sleep 0.2
+          done
+          python3 examples/tools/modbus_master_test.py 127.0.0.1:1502
+
+      - name: Stop the TCP demo server
+        if: always()
+        run: kill "$(cat tcp.pid)" 2>/dev/null || true

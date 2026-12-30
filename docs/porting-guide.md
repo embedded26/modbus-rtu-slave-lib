@@ -1,8 +1,9 @@
 # Porting Guide
 
 This library compiles against nothing but `<stdint.h>`, `<stddef.h>`,
-and `<string.h>` (for `memset`/`memcpy`/`memcmp`). Porting to a new
-target means implementing exactly one thing: a `modbus_transport_t`.
+and `<string.h>` (for `memset`/`memcpy`/`memcmp`). Porting the RTU slave
+to a new target means implementing exactly one thing: a `modbus_transport_t`.
+For Modbus TCP, only step 2 and [the last section](#modbus-tcp) apply.
 
 ## Step 1: Implement the transport
 
@@ -131,3 +132,35 @@ RS-485 driver enable, "transmission complete" flag and a 32-bit microsecond time
       point, with no lock.
 - [ ] If the two calls run on different cores, or in tasks that can
       preempt each other, both are guarded by the same lock in your port.
+
+## Modbus TCP
+
+The library has no sockets, so it works with lwIP, an Ethernet chip with its
+own TCP, or an operating system. The application does this:
+
+1. Listen on port 502 (`MODBUS_TCP_PORT`) and accept connections. Keep a fixed number of
+   `modbus_tcp_conn_t`, one for each connection you allow.
+2. On a new connection, call `modbus_tcp_init()` with the map and a `send`
+   function.
+3. When data arrives, call `modbus_tcp_receive()` with it. Any size is fine.
+4. Close the connection when the function does not return `MODBUS_TCP_OK`,
+   or when the client closes it.
+
+[examples/tcp_demo/demo_server.c](../examples/tcp_demo/demo_server.c) does all of this
+with POSIX sockets.
+
+- [ ] `send` takes the whole response or returns non-zero. With lwIP, compare
+      `tcp_sndbuf()` with the length, then use `tcp_write()` with
+      `TCP_WRITE_FLAG_COPY`, because the library reuses the buffer.
+- [ ] If all places are taken, close the connection that has been unused for the
+      longest time. The Modbus TCP guide recommends this. Otherwise clients
+      that vanished keep new ones out.
+- [ ] TCP keep-alive or a timeout of your own finds dead connections.
+- [ ] Small segments go out at once (`TCP_NODELAY`, or `tcp_nagle_disable()`
+      in lwIP), or answers can be late.
+- [ ] Everything that uses one register map runs in one task or main loop, or
+      behind one lock. That includes an RTU slave with the same map: call
+      `modbus_slave_poll()` and `modbus_tcp_receive()` from the same place.
+      The serial receive interrupt needs no lock, because it does not touch
+      the map.
+- [ ] The network is separate and trusted, see [security.md](security.md).

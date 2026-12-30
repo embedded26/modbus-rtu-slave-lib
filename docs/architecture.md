@@ -2,12 +2,13 @@
 
 ## Context
 
-This project is a portable, bare-metal-friendly **Modbus RTU slave**
-library: C code that an embedded application links against to make an
-MCU respond to Modbus RTU requests from a master (SCADA system, PLC,
+This project is a portable, bare-metal-friendly **Modbus slave**
+library for RTU and TCP: C code that an embedded application links against to make an
+MCU respond to Modbus requests from a master (SCADA system, PLC,
 HMI, or another gateway). It is a *library*, not a standalone service:
-there is no process, no OS assumed, and no network stack involved
-beyond the serial link itself.
+there is no process and no OS assumed. For Modbus TCP the application
+brings the network stack; the library only sees the bytes. The diagram
+shows the RTU case.
 
 ```mermaid
 flowchart LR
@@ -44,12 +45,15 @@ C.
 flowchart TB
     subgraph PUBLIC["include/ (public API)"]
         H1[modbus_slave.h]
+        H5[modbus_tcp.h]
         H2[modbus_regmap.h]
         H3[modbus_transport.h]
         H4[modbus_crc.h]
     end
     subgraph CORE["src/ (portable core)"]
-        S1[modbus_slave.c<br/>framing + dispatch]
+        S1[modbus_slave.c<br/>RTU framing]
+        S5[modbus_tcp.c<br/>TCP framing]
+        S4[modbus_pdu.c<br/>function codes]
         S2[modbus_regmap.c<br/>register/coil accessors]
         S3[modbus_crc.c<br/>CRC16 table]
     end
@@ -58,10 +62,13 @@ flowchart TB
         P2["examples/pty_demo/pty_transport.c<br/>(POSIX test harness only)"]
     end
     H1 --> S1
+    H5 --> S5
     H2 --> S2
     H3 -.implemented by.-> P1
     H3 -.implemented by.-> P2
-    S1 --> S2
+    S1 --> S4
+    S5 --> S4
+    S4 --> S2
     S1 --> S3
     S1 -- "calls through vtable" --> H3
 ```
@@ -70,7 +77,9 @@ flowchart TB
 |---|---|---|
 | `modbus_crc` | CRC16 (poly 0xA001) over a byte buffer, or incrementally one byte at a time | nothing (stdint/stddef only) |
 | `modbus_regmap` | Static, no-malloc lookup of holding/input registers and coils/discrete inputs across application-defined blocks; applies write validation and change-notification hooks | nothing |
-| `modbus_slave` | RTU framing (byte timing / 3.5-char silence), CRC validation, address filtering, function-code dispatch, exception generation | `modbus_crc`, `modbus_regmap`, `modbus_transport_t` |
+| `modbus_pdu` (internal) | Function codes and exceptions: executes one request PDU on the register map and builds the response PDU | `modbus_regmap` |
+| `modbus_slave` | RTU framing (byte timing / 3.5-char silence), CRC validation, address filtering | `modbus_crc`, `modbus_pdu`, `modbus_transport_t` |
+| `modbus_tcp` | TCP framing: finds requests in the byte stream of one connection, checks the header, sends the answers through a callback | `modbus_pdu` |
 | `modbus_transport_t` | Interface only (no .c file): `transmit()` and `get_time_us()` function pointers, implemented once per platform | nothing |
 
 ## Why this split
@@ -80,6 +89,9 @@ flowchart TB
   just the CRC, or a test harness wanting to poke the register map
   directly) and are trivially unit-testable without any transport at
   all -- see `test/test_crc.c` and `test/test_regmap.c`.
+- **`modbus_pdu` does not know how a request arrived.** RTU and TCP
+  differ only in what surrounds the PDU, so a function code is written and
+  fixed once. See [ADR-0004](adr/0004-tcp-as-a-second-front-end.md).
 - **`modbus_slave` owns all protocol state** in a single
   caller-allocated `modbus_slave_t` struct, so an application can run
   more than one slave instance (e.g. bridging two serial ports) without
@@ -115,6 +127,8 @@ sequenceDiagram
 
 ## Failure handling
 
+On RTU:
+
 | Condition | Behavior |
 |---|---|
 | Frame too short to parse (< 4 bytes) | Silently discarded, no response |
@@ -127,10 +141,18 @@ sequenceDiagram
 | Value rejected by an application validation hook | Modbus exception `ILLEGAL_DATA_VALUE` (0x03) |
 | Transport `transmit()` fails | Error code returned to the engine and ignored by design (no retry state machine on the slave side -- the master is responsible for retries, per the Modbus spec) |
 
+On TCP the exceptions are the same. The rest differs, because TCP already
+delivers the bytes complete and in order:
+
+| Condition | Behavior |
+|---|---|
+| Protocol identifier is not 0 | Message skipped, no response |
+| Length field below 2 or above 254 | `MODBUS_TCP_ERR_CLOSE`: the start of the next message is unknown |
+| Any unit identifier, also 0 | Request is executed and answered; there is no broadcast on TCP |
+| `send()` fails | `MODBUS_TCP_ERR_CLOSE` |
+
 ## Extensions
 
-Modbus ASCII framing (an alternate serial encoding), a Modbus TCP slave
-built on the same `modbus_regmap`/dispatch core with a TCP-specific
-framing module in place of `modbus_slave.c`'s RTU timing logic, and a
+Modbus ASCII framing (an alternate serial encoding) and a
 "diagnostics" function code (0x08) surfaced through the existing
 statistics counters already tracked in `modbus_slave_t`.

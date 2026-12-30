@@ -2,42 +2,101 @@
 """
 modbus_master_test.py -- external validation tool, NOT part of the library.
 
-This script is a thin Modbus RTU *master* built on top of the third-party
-`pymodbus` package, used purely to exercise examples/pty_demo/demo_device
-(the Modbus RTU *slave* built from this repository's C library) over a
-real serial-like byte stream (a POSIX pseudo-terminal). It proves, from
-the outside, that the C slave implementation produces byte-correct,
-spec-compliant Modbus RTU responses.
+A thin Modbus *master* on top of the third-party `pymodbus` package. It drives
+one of the example devices built from this repository's C library, and proves
+from the outside that the responses are byte-correct:
+
+    python3 modbus_master_test.py /dev/pts/N        # RTU: modbus_pty_demo
+    python3 modbus_master_test.py 127.0.0.1:1502    # TCP: modbus_tcp_demo
+
+Start the device again before each run, because the script expects the
+registers to have their default values.
 
 It is intentionally kept out of the C build: the library itself has zero
-Python/runtime dependencies. This script is a developer/CI convenience
-for end-to-end verification only.
-
-Usage:
-    python3 modbus_master_test.py /dev/pts/N
+Python/runtime dependencies.
 
 Exit code is 0 if every check passes, non-zero otherwise.
 """
+import socket
 import sys
 
-from pymodbus.client import ModbusSerialClient
+from pymodbus.client import ModbusSerialClient, ModbusTcpClient
 from pymodbus.pdu import PDUexception
+
+
+READ_SETPOINT = bytes([0, 0, 0, 0, 0, 6, 255, 3, 0, 0, 0, 1])
+
+
+def receive(sock: socket.socket, size: int) -> bytes:
+    """Read exactly `size` bytes, or fewer if the server closes."""
+    data = b""
+    while len(data) < size and (part := sock.recv(size - len(data))):
+        data += part
+    return data
+
+
+def closed_by_server(sock: socket.socket) -> bool:
+    try:
+        return sock.recv(1) == b""
+    except ConnectionResetError:
+        return True
+
+
+def check_tcp_stream(address: tuple[str, int]) -> bool:
+    """What a well-behaved client library does not send."""
+    ok = True
+
+    # --- 8. Two and a half requests in one segment, then the rest -------
+    with socket.create_connection(address, timeout=2) as sock:
+        first, second, third = (bytes([0, n]) + READ_SETPOINT[2:] for n in (1, 2, 3))
+        sock.sendall(first + second + third[:5])
+        answers = receive(sock, 22)
+        sock.sendall(third[5:])
+        answers += receive(sock, 11)
+        good = [answers[n:n + 9] for n in (0, 11, 22)] == [bytes([0, n, 0, 0, 0, 5, 255, 3, 2]) for n in (1, 2, 3)]
+        print(f"[8] Three requests in two pieces -> {'answered in order' if good else answers.hex()}")
+        ok &= good
+
+    # --- 9. A header with an impossible length ---------------------------
+    with socket.create_connection(address, timeout=2) as sock:
+        sock.sendall(bytes([0, 1, 0, 0, 0xFF, 0xFF, 1]))
+        good = closed_by_server(sock)
+        print(f"[9] Impossible length -> {'connection closed' if good else 'STILL OPEN'}")
+        ok &= good
+
+    # --- 10. More clients than the server has places for ------------------
+    socks = [socket.create_connection(address, timeout=2) for _ in range(5)]
+    try:
+        good = closed_by_server(socks[0])
+        for sock in socks[1:]:
+            sock.sendall(READ_SETPOINT)
+            good &= len(receive(sock, 11)) == 11
+        print(f"[10] Fifth client -> {'replaces the oldest one, the others go on' if good else 'UNEXPECTED'}")
+        ok &= good
+    finally:
+        for sock in socks:
+            sock.close()
+    return ok
 
 
 def main() -> int:
     if len(sys.argv) != 2:
-        print(f"usage: {sys.argv[0]} <pty-slave-path>", file=sys.stderr)
+        print(f"usage: {sys.argv[0]} <pty-slave-path | host:port>", file=sys.stderr)
         return 2
 
     port = sys.argv[1]
-    client = ModbusSerialClient(
-        port=port,
-        baudrate=19200,
-        bytesize=8,
-        parity="N",
-        stopbits=1,
-        timeout=2,
-    )
+    host, colon, tcp_port = port.rpartition(":")
+    if colon:
+        client = ModbusTcpClient(host, port=int(tcp_port), timeout=2)
+    else:
+        client = ModbusSerialClient(
+            port=port,
+            baudrate=19200,
+            bytesize=8,
+            parity="N",
+            stopbits=1,
+            timeout=2,
+        )
 
     if not client.connect():
         print(f"ERROR: could not open {port}", file=sys.stderr)
@@ -112,6 +171,9 @@ def main() -> int:
 
     finally:
         client.close()
+
+    if colon:
+        ok &= check_tcp_stream((host, int(tcp_port)))
 
     print()
     print("RESULT:", "ALL CHECKS PASSED" if ok else "SOME CHECKS FAILED")

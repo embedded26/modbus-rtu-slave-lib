@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(modbus_rtu_slave
     VERSION 3.0.0
-    DESCRIPTION "Portable, transport-agnostic embedded C Modbus RTU slave library"
+    DESCRIPTION "Portable, transport-agnostic embedded C Modbus slave library for RTU and TCP"
     LANGUAGES C
 )
 
@@ -25,6 +25,8 @@ add_library(modbus_rtu_slave STATIC
     src/modbus_crc.c
     src/modbus_regmap.c
     src/modbus_slave.c
+    src/modbus_pdu.c
+    src/modbus_tcp.c
 )
 
 target_include_directories(modbus_rtu_slave
