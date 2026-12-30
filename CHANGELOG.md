@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [3.1.0] - 2026-12-30
 
 ### Added
 - Modbus TCP: `modbus_tcp.h` serves the register map on TCP connections. It works with any
