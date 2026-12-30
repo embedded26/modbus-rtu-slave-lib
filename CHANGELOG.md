@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [3.2.0] - 2026-12-30
 
 ### Added
 - Function code 0x16, Mask Write Register, on RTU and TCP.

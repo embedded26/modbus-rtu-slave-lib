@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(modbus_rtu_slave
-    VERSION 3.1.0
+    VERSION 3.2.0
     DESCRIPTION "Portable, transport-agnostic embedded C Modbus slave library for RTU and TCP"
     LANGUAGES C
 )
