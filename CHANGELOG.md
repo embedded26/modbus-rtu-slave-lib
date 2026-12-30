@@ -14,7 +14,7 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
   silence between two bytes, as the specification requires. It is off by default,
   because it needs a port that delivers each byte at once.
 - `stat_frames_missed` counts frames that a newer one replaced before `modbus_slave_poll()` ran.
-- A release workflow that builds and signs everything for a tag and leaves a draft, which a person reads and publishes. It can be rehearsed.
+- A release workflow that builds and signs everything for a version and leaves a draft, which a person reads and publishes. It can be rehearsed.
 - CodeQL and a check of new dependencies on every pull request.
 - Issue forms, also for results on real hardware, and release notes in `docs/releases/`.
 
