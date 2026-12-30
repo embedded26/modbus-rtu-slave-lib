@@ -110,7 +110,7 @@ jobs:
           path: build-make/board
 
   pty-end-to-end:
-    name: RTU and TCP examples + pymodbus end-to-end check
+    name: PTY example + pymodbus end-to-end check
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
