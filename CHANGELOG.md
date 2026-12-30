@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [3.0.0] - 2026-12-30
 
 ### Added
 - An example for the STM32F446 with interrupt reception and RS-485 driver control.
