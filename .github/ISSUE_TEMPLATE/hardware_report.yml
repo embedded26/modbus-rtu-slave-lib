@@ -1,0 +1,35 @@
+name: Result on real hardware
+description: You ran it on a real device, with success or without
+labels: [hardware]
+body:
+  - type: input
+    id: setup
+    attributes:
+      label: Hardware
+      description: A microcontroller, a serial line and a Modbus master
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Release or commit
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works
+        - Works in part
+        - Does not work
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you do and see?
+      description: Serial output, measurements and photos all help.
+    validations:
+      required: true

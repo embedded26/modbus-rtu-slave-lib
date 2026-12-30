@@ -9,5 +9,6 @@
 | [testing.md](testing.md) | Test layers, how to run them, what each test file covers, the PTY end-to-end proof |
 | [security.md](security.md) | Modbus's lack of protocol-level security, what this library still guarantees, and integrator responsibilities |
 | [adr/](adr) | Architecture decision records |
+| [releases/](releases) | Release notes: what is new, how to upgrade, known limits |
 
 See the repository root [README.md](../README.md) for a quickstart.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/embedded26/modbus-rtu-slave-lib/security
+    about: Please do not open an issue for a security problem.
+  - name: Question or idea
+    url: https://github.com/embedded26/modbus-rtu-slave-lib/discussions
+    about: Ask how something works, or discuss an idea first.

@@ -1,5 +1,7 @@
 # modbus-rtu-slave-lib
 
+[![CI](https://github.com/embedded26/modbus-rtu-slave-lib/actions/workflows/ci.yml/badge.svg)](https://github.com/embedded26/modbus-rtu-slave-lib/actions/workflows/ci.yml)
+
 A portable, transport-agnostic embedded C library implementing a
 **Modbus RTU slave** device, suitable for bare-metal microcontrollers
 with no RTOS or libc dependency beyond `<stdint.h>`/`<string.h>`.

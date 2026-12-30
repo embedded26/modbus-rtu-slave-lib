@@ -59,3 +59,11 @@ are checked).
 
 Please run the full verification described in `docs/testing.md` before
 opening a PR, and fill in the PR template's testing checklist honestly.
+
+## Releases
+
+1. Set the version in `CMakeLists.txt`, and name the "Unreleased" section of `CHANGELOG.md` after the version, with the date.
+2. Write `docs/releases/vX.Y.Z.md`: what is new, how to upgrade, known limits.
+3. Start the `Release` workflow by hand on `main`. That is a rehearsal and publishes nothing.
+4. Tag `main` with `vX.Y.Z`. The workflow builds and checks everything and leaves a draft release.
+5. Read the draft and publish it.
