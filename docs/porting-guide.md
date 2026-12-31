@@ -147,7 +147,9 @@ own TCP, or an operating system. The application does this:
    or when the client closes it.
 
 [examples/tcp_demo/demo_server.c](../examples/tcp_demo/demo_server.c) does all of this
-with POSIX sockets.
+with POSIX sockets, and [examples/lwip/modbus_lwip.c](../examples/lwip/modbus_lwip.c)
+with lwIP. If you use lwIP, start with
+[that example](../examples/stm32f446_tcp/README.md) instead of the list below.
 
 - [ ] `send` takes the whole response or returns non-zero. With lwIP, compare
       `tcp_sndbuf()` with the length, then use `tcp_write()` with

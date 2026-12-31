@@ -84,6 +84,14 @@ The example has not run on a physical board yet.
 [docs/testing.md](docs/testing.md#on-an-emulated-stm32f446) lists what the
 emulator checks and what only a board can show.
 
+## Modbus TCP with lwIP on an STM32
+
+[examples/stm32f446_tcp](examples/stm32f446_tcp) is a Modbus TCP server for four
+clients without an RTOS. The server itself,
+[examples/lwip/modbus_lwip.c](examples/lwip/modbus_lwip.c), knows no hardware and is
+meant for your own project, with Ethernet too. The Nucleo-F446RE has no Ethernet, so the example
+uses its USB cable. It is tested on the emulated board, not on a real one yet.
+
 ## Using the library in your own project
 
 ```c
@@ -149,7 +157,7 @@ changes. See [docs/porting-guide.md](docs/porting-guide.md).
 include/    Public headers (modbus_slave.h, modbus_tcp.h, modbus_transport.h, modbus_regmap.h, modbus_crc.h)
 src/        Portable implementation (no hardware-specific code)
 test/       Unit test suite (CTest), plus the deterministic mock transport
-examples/   STM32F446 firmware, RTU and TCP demo devices, and the pymodbus test-master script
+examples/   STM32F446 firmware for RTU and TCP, lwIP server, demo devices for the PC, and the pymodbus test-master script
 docs/       Architecture, low-level design, API reference, porting guide, testing, security, ADRs
 ```
 

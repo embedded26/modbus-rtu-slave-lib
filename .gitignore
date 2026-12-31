@@ -29,3 +29,6 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# lwIP source fetched by make test-lwip
+.lwip/

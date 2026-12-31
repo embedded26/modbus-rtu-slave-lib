@@ -163,11 +163,33 @@ On TCP it also uses plain sockets for what pymodbus does not send:
 12. A fifth client replaces the connection that was unused for the longest
     time, and the others go on.
 
-The TCP server has run on Linux only. **It has not been tested with lwIP or on a
-microcontroller yet.**
+This server runs on Linux. The next section is about the one for microcontrollers.
 
 This is also run in CI (see `.github/workflows/ci.yml`, job
 `pty-end-to-end`) on every push and pull request.
+
+## Modbus TCP with lwIP
+
+`make test-lwip` runs the server in `examples/lwip` with the real lwIP on the PC.
+Clients and server talk over a simulated wire, and time is a variable, so hours pass in
+milliseconds. The tests use the lwIP options of the firmware and cover:
+
+- a client that sends 70 requests without reading: it is slowed down, not cut off,
+  and gets every answer;
+- a client that closes its side, or sends an impossible length: the answers
+  to its good requests still arrive;
+- vanished, silent and resetting clients, one client too many, half-open connections,
+  a full heap, and 20 percent of all packets lost;
+- after each test, no memory of lwIP is still in use.
+
+`sudo make test-tcp-board` runs `examples/stm32f446_tcp` on the emulated Nucleo-F446RE. The PC
+reaches it over `slip_bridge.py` and a network interface, the same way as a real
+board. The test sends pings without a gap, runs the pymodbus master from above and four clients at
+full speed, puts noise on the line, and stops the program to see the watchdog
+start it again.
+
+Not covered: a real board, Ethernet, and an RTOS. The emulator sends without delay,
+although a real line takes 87 us for each byte.
 
 ## Mermaid diagram validation
 

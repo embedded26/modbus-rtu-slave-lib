@@ -27,7 +27,7 @@ MOCK_OBJ = $(BUILD_DIR)/mock_transport.o
 TEST_NAMES = test_crc test_framing test_function_codes test_regmap test_tcp fuzz_slave
 TEST_BINS  = $(patsubst %,$(BUILD_DIR)/%,$(TEST_NAMES))
 
-.PHONY: all test clean examples sanitize fuzz arm lint coverage board test-board
+.PHONY: all test clean examples sanitize fuzz arm lint coverage board test-board test-lwip tcp-board test-tcp-board
 
 all: $(LIB) $(TEST_BINS) examples
 
@@ -119,10 +119,49 @@ test-board: $(BOARD_ELF) $(RENODE)/version
 		$(abspath $(RENODE))/app/renode-test $(CURDIR)/test/board/modbus_f446re.robot
 	PATH="$(abspath $(RENODE))/python/bin:$$PATH" test/board/run_pymodbus.sh $(RENODE)/app/renode $(BOARD_ELF)
 
+# Modbus TCP with lwIP. The sources of lwIP are fetched, they are not part of this repository.
+LWIP      ?= .lwip
+LWIP_SRCS  = $(addprefix $(LWIP)/src/,$(addprefix core/,def.c inet_chksum.c init.c ip.c mem.c memp.c netif.c \
+	pbuf.c stats.c tcp.c tcp_in.c tcp_out.c timeouts.c) $(addprefix core/ipv4/,icmp.c ip4.c ip4_addr.c))
+TCP_DIR    = examples/stm32f446_tcp
+
+$(LWIP)/version: tools/get-lwip.sh
+	tools/get-lwip.sh $(LWIP)
+	touch $@
+
+# The server in examples/lwip with the real lwIP on the PC, with address and undefined-behaviour checks.
+test-lwip: $(LWIP)/version | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -fsanitize=address,undefined -fno-sanitize-recover=all -DMEM_ALIGNMENT=8 \
+		-DMEMP_NUM_TCP_PCB=11 -DLWIP_STATS=1 $(INCLUDES) -Iexamples/lwip -Itest/lwip -I$(TCP_DIR) \
+		-isystem $(LWIP)/src/include test/lwip/test_modbus_lwip.c examples/lwip/modbus_lwip.c \
+		$(UNITY_SRC) $(LIB_SRCS) $(LWIP_SRCS) -o $(BUILD_DIR)/test_modbus_lwip
+	$(BUILD_DIR)/test_modbus_lwip
+
+# Modbus TCP for the Nucleo-F446RE, and its test on the emulated board. The test needs Linux and root,
+# because it creates a network interface.
+TCP_BOARD_SRCS = $(TCP_DIR)/main.c examples/lwip/modbus_lwip.c examples/stm32f446/startup.c
+TCP_BOARD_ELF  = $(BUILD_DIR)/modbus_tcp_f446re.elf
+
+$(TCP_BOARD_ELF): $(TCP_BOARD_SRCS) $(LIB_SRCS) $(LWIP)/version $(wildcard include/*.h examples/lwip/*.h \
+		$(TCP_DIR)/*.h $(TCP_DIR)/arch/*.h) examples/stm32f446/stm32f446re.ld | $(BUILD_DIR)
+	arm-none-eabi-gcc -std=c99 -mcpu=cortex-m4 -mthumb -Os -g -Wall -Wextra -Wpedantic -Wshadow -Werror \
+		-Iinclude -Iexamples/lwip -I$(TCP_DIR) -isystem $(LWIP)/src/include \
+		-ffunction-sections -fdata-sections -nostartfiles --specs=nano.specs \
+		-T examples/stm32f446/stm32f446re.ld -Wl,--gc-sections $(TCP_BOARD_SRCS) $(LIB_SRCS) \
+		$(LWIP_SRCS) $(LWIP)/src/netif/slipif.c -o $@
+	arm-none-eabi-size $@
+
+tcp-board: $(TCP_BOARD_ELF)
+
+test-tcp-board: $(TCP_BOARD_ELF) $(RENODE)/version
+	PATH="$(abspath $(RENODE))/python/bin:$$PATH" test/board/run_tcp.sh $(RENODE)/app/renode $(TCP_BOARD_ELF)
+
 # The startup code compares addresses that the linker script defines.
-lint:
+lint: $(LWIP)/version
 	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr -q \
-		--suppress=comparePointers:examples/stm32f446/startup.c -Iinclude src examples/stm32f446
+		--suppress=comparePointers:examples/stm32f446/startup.c --suppress='*:$(LWIP)/*' \
+		-Iinclude -Iexamples/lwip -I$(TCP_DIR) -I$(LWIP)/src/include src examples/stm32f446 \
+		examples/lwip examples/stm32f446_tcp
 
 clean:
 	rm -rf $(BUILD_DIR)

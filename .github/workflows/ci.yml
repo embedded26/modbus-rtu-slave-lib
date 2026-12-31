@@ -109,6 +109,36 @@ jobs:
           name: board-test-log
           path: build-make/board
 
+  tcp-board:
+    name: Modbus TCP with lwIP, on the PC and on the emulated board
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi
+
+      - name: Keep the emulator between runs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .renode
+          key: renode-${{ runner.os }}-${{ hashFiles('tools/install-renode.sh', 'examples/tools/requirements.txt') }}
+
+      - name: Test the server with lwIP on the PC
+        run: make test-lwip
+
+      - name: Build the firmware and install the emulator
+        run: make tcp-board .renode/version
+
+      - name: Test the firmware on the emulated board
+        run: sudo make test-tcp-board
+
   pty-end-to-end:
     name: PTY example + pymodbus end-to-end check
     runs-on: ubuntu-latest

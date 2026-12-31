@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- `examples/lwip`: a Modbus TCP server for lwIP 2.1 or newer. A client that sends faster than it reads
+  is slowed down, not cut off. `make test-lwip` tests it on the PC.
+- `examples/stm32f446_tcp`: that server on a Nucleo-F446RE without an RTOS, with IP over the USB serial
+  port. `make test-tcp-board` tests it on the emulated board.
+
 ## [3.2.0] - 2026-12-30
 
 ### Added

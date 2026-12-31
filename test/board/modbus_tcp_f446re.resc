@@ -1,0 +1,19 @@
+:name: Modbus TCP server on a Nucleo-F446RE
+:description: Loads the program named in $elf. Its serial line for IP is USART2.
+
+using sysbus
+
+mach create "modbus_tcp_f446re"
+include $ORIGIN/Stm32f446Exti.cs
+machine LoadPlatformDescription $ORIGIN/modbus_f446re.repl
+machine LoadPlatformDescriptionFromString "iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000 { frequency: 32000; windowOption: false }"
+
+# Received bytes arrive as fast as on the real line. Renode still sends without delay.
+sysbus.usart2 AutoUpdateDelay true
+
+# Also after a reset by the watchdog
+macro reset
+"""
+    sysbus LoadELF $elf
+"""
+runMacro $reset
