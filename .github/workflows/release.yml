@@ -48,10 +48,16 @@ jobs:
           git archive --format=tar.gz --prefix="modbus-rtu-slave-lib/" -o "dist/modbus-rtu-slave-lib-source.tar.gz" HEAD
           cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: Sign the build record of the files
+        id: attest
         if: inputs.version != ''
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/*
+      - name: Put the signed record next to the files
+        if: inputs.version != ''
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE" dist/modbus-rtu-slave-lib.intoto.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release

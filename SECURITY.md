@@ -4,9 +4,9 @@
 
 If you find a security issue in this library (for example, a crafted
 Modbus frame or TCP stream that causes a buffer overrun, an infinite loop, or
-undefined behavior), please open a private report via GitHub's "Report a
-vulnerability" flow on this repository's Security tab rather than a
-public issue. Include:
+undefined behavior), please
+[report it privately](https://github.com/embedded26/modbus-rtu-slave-lib/security/advisories/new)
+rather than in a public issue. Include:
 
 - The frame bytes (or a minimal C reproduction) that trigger the issue.
 - The affected function(s) in `src/`.

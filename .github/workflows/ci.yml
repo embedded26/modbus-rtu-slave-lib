@@ -164,7 +164,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install pymodbus test-master dependency
-        run: pip install -r examples/tools/requirements.txt
+        run: pip install --require-hashes -r examples/tools/requirements.txt
 
       - name: Configure and build
         run: |

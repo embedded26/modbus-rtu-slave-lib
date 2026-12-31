@@ -14,6 +14,10 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 - The scripts run in a clone on Windows. Git changed their line endings.
 
+### Security
+- The [OpenSSF Scorecard](https://scorecard.dev) rates the protection of this repository every week, and the README shows the result.
+- Release files come with their signed build record. `gh attestation verify FILE --bundle modbus-rtu-slave-lib.intoto.jsonl --repo embedded26/modbus-rtu-slave-lib` checks a file without asking GitHub for the record.
+
 ## [3.2.0] - 2026-12-30
 
 ### Added
