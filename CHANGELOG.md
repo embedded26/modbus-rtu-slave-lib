@@ -11,6 +11,9 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - `examples/stm32f446_tcp`: that server on a Nucleo-F446RE without an RTOS, with IP over the USB serial
   port. `make test-tcp-board` tests it on the emulated board.
 
+### Fixed
+- The scripts run in a clone on Windows. Git changed their line endings.
+
 ## [3.2.0] - 2026-12-30
 
 ### Added

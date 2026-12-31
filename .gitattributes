@@ -1,0 +1,2 @@
+# Git for Windows changes line endings by default, which breaks shell scripts and patches
+* text=auto eol=lf
