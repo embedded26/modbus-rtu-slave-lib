@@ -198,8 +198,10 @@ void USART2_IRQHandler(void)
 
 sio_fd_t sio_open(u8_t devnum)
 {
+    static uint8_t only_line; /* lwIP wants a pointer that is not NULL, and never looks at it */
+
     (void)devnum;
-    return (sio_fd_t)USART2_IRQ; /* any value but NULL */
+    return &only_line;
 }
 
 void sio_send(u8_t c, sio_fd_t fd)
