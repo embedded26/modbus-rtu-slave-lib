@@ -6,15 +6,22 @@ project(modbus_rtu_slave
     LANGUAGES C
 )
 
-option(MODBUS_BUILD_TESTS "Build the unit test suite" ON)
-option(MODBUS_BUILD_EXAMPLES "Build the example applications" ON)
-option(MODBUS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
+# Off when another project includes this one, so it gets the library and nothing else.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(MODBUS_IS_TOP_LEVEL ON)
+else()
+    set(MODBUS_IS_TOP_LEVEL OFF)
+endif()
+
+option(MODBUS_BUILD_TESTS "Build the unit test suite" ${MODBUS_IS_TOP_LEVEL})
+option(MODBUS_BUILD_EXAMPLES "Build the example applications" ${MODBUS_IS_TOP_LEVEL})
+option(MODBUS_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ${MODBUS_IS_TOP_LEVEL})
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-if(NOT CMAKE_BUILD_TYPE)
+if(MODBUS_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Debug" CACHE STRING "Build type" FORCE)
 endif()
 

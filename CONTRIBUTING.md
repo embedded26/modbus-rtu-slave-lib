@@ -1,8 +1,14 @@
 # Contributing
 
-Thanks for your interest in improving this library. It is a small,
-portfolio-quality embedded C project, but contributions are handled the
-same way a production firmware library would expect.
+Thanks for your interest in improving this library.
+
+- **First time here?** Take a
+  [good first issue](https://github.com/embedded26/modbus-rtu-slave-lib/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  and write a comment, so nobody else starts on it. Each one says where to look and when it is done.
+- **You have a board?** A [hardware report](https://github.com/embedded26/modbus-rtu-slave-lib/issues/new?template=hardware_report.yml)
+  is as useful as code.
+- **A larger change?** Open an issue first, so we can agree on the design before you spend time on it.
+  [ROADMAP.md](ROADMAP.md) says what fits.
 
 ## Development setup
 
@@ -51,9 +57,7 @@ deterministic: use `mock_transport.h`'s fake clock rather than real
 If you change the public API, the wire-format behavior, or add a
 function code, update the relevant file(s) under `docs/` (in particular
 `docs/api.md` and `docs/low-level-design.md`) in the same pull request.
-Any Mermaid diagram you add or change should be validated before you
-open the PR (see `docs/testing.md` for how the diagrams in this repo
-are checked).
+If you change a Mermaid diagram, check on your branch that GitHub draws it.
 
 ## Pull requests
 
@@ -62,8 +66,9 @@ opening a PR, and fill in the PR template's testing checklist honestly.
 
 ## Releases
 
-1. Set the version in `CMakeLists.txt`, and name the "Unreleased" section of `CHANGELOG.md` after the version, with the date.
+1. Set the version in `CMakeLists.txt`, `library.json` and `library.properties` (CI compares them), and name the "Unreleased" section of `CHANGELOG.md` after the version, with the date.
 2. Write `docs/releases/vX.Y.Z.md`: what is new, how to upgrade, known limits.
 3. Start the `Release` workflow on `main` without a version. That is a rehearsal and publishes nothing.
 4. Start it again with the version. The workflow builds and checks everything and leaves a draft release.
 5. Read the draft and publish it. That creates the tag `vX.Y.Z`.
+6. The Arduino Library Manager finds the new tag by itself. For PlatformIO, run `pio pkg publish` in a clone of the tag.

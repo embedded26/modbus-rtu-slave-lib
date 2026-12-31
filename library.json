@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/platformio/platformio-core/develop/platformio/assets/schema/library.json",
+  "name": "modbus-rtu-slave-lib",
+  "version": "3.2.0",
+  "description": "Modbus slave for microcontrollers, RTU and TCP. Plain C99 without dynamic memory, for any UART and any network stack.",
+  "keywords": ["modbus", "modbus-rtu", "modbus-tcp", "slave", "server", "rs485", "communication"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/embedded26/modbus-rtu-slave-lib.git"
+  },
+  "authors": [
+    {
+      "name": "Daksh Patel",
+      "url": "https://github.com/embedded26",
+      "maintainer": true
+    }
+  ],
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "headers": ["modbus_slave.h", "modbus_tcp.h"],
+  "examples": [
+    {
+      "name": "Arduino RTU slave",
+      "base": "examples/arduino_rtu_slave",
+      "files": ["arduino_rtu_slave.ino"]
+    }
+  ],
+  "export": {
+    "include": ["include", "src", "examples/arduino_rtu_slave", "library.json", "library.properties", "LICENSE", "README.md", "CHANGELOG.md"]
+  }
+}

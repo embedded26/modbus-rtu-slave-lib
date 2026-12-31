@@ -6,10 +6,16 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- The library works in the Arduino IDE and PlatformIO: `library.properties`, `library.json`, and the sketch
+  `examples/arduino_rtu_slave`. CI runs the sketch on a simulated Arduino Uno.
 - `examples/lwip`: a Modbus TCP server for lwIP 2.1 or newer. A client that sends faster than it reads
   is slowed down, not cut off. `make test-lwip` tests it on the PC.
 - `examples/stm32f446_tcp`: that server on a Nucleo-F446RE without an RTOS, with IP over the USB serial
   port. `make test-tcp-board` tests it on the emulated board.
+
+### Changed
+- A CMake project that includes this one gets only the library. The tests, the examples, `-Werror` and the
+  Debug build type now apply only when this project is built on its own.
 
 ### Fixed
 - The scripts run in a clone on Windows. Git changed their line endings.

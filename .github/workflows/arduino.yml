@@ -1,0 +1,80 @@
+name: Arduino and PlatformIO
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arduino-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SKETCH: examples/arduino_rtu_slave
+
+jobs:
+  arduino:
+    name: Arduino sketch, compiled and run on a simulated Uno
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the library for the Library Manager
+        uses: arduino/arduino-lint-action@9a3603836c75e41753e531167395edeb90ba5dae # v3.0.0
+        with:
+          compliance: specification
+          library-manager: submit
+          project-type: library
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+        with:
+          version: 1.6.1
+      - name: Compile for Uno and Mega
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+          arduino-cli compile --fqbn arduino:avr:uno --library . --warnings all --output-dir "$RUNNER_TEMP/uno" "$SKETCH"
+          arduino-cli compile --fqbn arduino:avr:mega --library . --warnings all "$SKETCH"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the simulator and the Modbus master
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsimavr-dev libelf-dev
+          pip install --require-hashes -r examples/tools/requirements.txt
+      - name: Run the sketch
+        run: test/arduino/run_uno.sh "$RUNNER_TEMP/uno/arduino_rtu_slave.ino.elf"
+
+  platformio:
+    name: PlatformIO, Uno, ESP32 and Nucleo-F446RE
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r test/arduino/requirements.txt
+      - name: The version is the same everywhere
+        run: |
+          version=$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt)
+          grep -qx "version=$version" library.properties
+          grep -qF "\"version\": \"$version\"" library.json
+      - name: Pack the library as the registry would
+        run: |
+          pio pkg pack -o "$RUNNER_TEMP/library.tar.gz"
+          mkdir "$RUNNER_TEMP/library"
+          tar xzf "$RUNNER_TEMP/library.tar.gz" -C "$RUNNER_TEMP/library"
+      - name: Compile the example against that package
+        run: >
+          pio ci --lib="$RUNNER_TEMP/library"
+          --board=uno --board=esp32dev --board=nucleo_f446re --project-option="framework=arduino"
+          "$SKETCH/arduino_rtu_slave.ino"

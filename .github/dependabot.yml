@@ -7,7 +7,7 @@ updates:
       github-actions:
         patterns: ["*"]
   - package-ecosystem: uv
-    directory: "/examples/tools"
+    directories: ["/examples/tools", "/test/arduino"]
     schedule: { interval: weekly }
     groups:
       uv:

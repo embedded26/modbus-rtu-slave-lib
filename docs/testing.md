@@ -124,6 +124,20 @@ oscillator, or the exact time that code takes. It also sends a whole answer at
 once, so the length of the last stop bit against the driver-enable pin needs an
 oscilloscope on a board. **The library has not been run on a physical board yet.**
 
+## On a simulated Arduino Uno
+
+CI compiles `examples/arduino_rtu_slave` with the Arduino tools and runs it on a simulated ATmega328P.
+`test/arduino/check_sketch.py` then talks to it with pymodbus: reads, writes, a refused value, and 100
+requests in a row. The RS-485 driver pin must be high for every byte sent.
+
+```sh
+arduino-cli compile --fqbn arduino:avr:uno --library . --output-dir build-uno examples/arduino_rtu_slave
+test/arduino/run_uno.sh build-uno/arduino_rtu_slave.ino.elf   # needs libsimavr-dev and libelf-dev
+```
+
+The same script checks a real Uno on its USB port. CI also compiles the sketch for the Mega, the ESP32 and the
+Nucleo-F446RE, but does not run it there.
+
 ## End-to-end proof (pymodbus)
 
 ```sh
@@ -190,12 +204,3 @@ start it again.
 
 Not covered: a real board, Ethernet, and an RTOS. The emulator sends without delay,
 although a real line takes 87 us for each byte.
-
-## Mermaid diagram validation
-
-Every `docs/*.md` and `docs/adr/*.md` Mermaid code block in this
-repository is rendered with `mermaid-cli` (`mmdc`) as part of the
-documentation review process, using the same
-`portfolio/_tools/check_mermaid.py` script used by the other projects
-in this portfolio, to catch typos that would otherwise silently break
-rendering on GitHub.
