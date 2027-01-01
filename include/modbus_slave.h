@@ -106,8 +106,8 @@ typedef struct modbus_slave_config_s
 
     /**
      * Bits per serial character (start + data + parity + stop), typically
-     * 11 for 8N1 framing with no parity (8 data + 1 start + 1 stop) or 10
-     * for 8N1 with 1 stop bit. Used with baud_rate to compute timing.
+     * 10 for 8N1 (1 start + 8 data + 1 stop), or 11 for 8E1 and 8O1 (one
+     * parity bit) and 8N2 (a second stop bit). Used with baud_rate to compute timing.
      */
     uint8_t bits_per_char;
 } modbus_slave_config_t;
