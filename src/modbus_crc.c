@@ -3,6 +3,14 @@
  * @brief Table-driven CRC16 (Modbus polynomial 0xA001) implementation.
  */
 #include "modbus_crc.h"
+#ifdef __AVR__
+#include <avr/pgmspace.h>
+#define CRC_TABLE_ATTR PROGMEM
+#define CRC_TABLE_READ(i) pgm_read_word(&MODBUS_CRC16_TABLE[(i)])
+#else
+#define CRC_TABLE_ATTR
+#define CRC_TABLE_READ(i) MODBUS_CRC16_TABLE[(i)]
+#endif
 
 /*
  * Precomputed lookup table for polynomial 0xA001 (the bit-reversed form of
@@ -21,7 +29,7 @@
  *       crc = (crc >> 1) ^ (0xA001 if (crc & 1) else 0)
  *     table[i] = crc
  */
-static const uint16_t MODBUS_CRC16_TABLE[256] = {
+static const uint16_t MODBUS_CRC16_TABLE[256] CRC_TABLE_ATTR = {
     0x0000, 0xC0C1, 0xC181, 0x0140, 0xC301, 0x03C0, 0x0280, 0xC241,
     0xC601, 0x06C0, 0x0780, 0xC741, 0x0500, 0xC5C1, 0xC481, 0x0440,
     0xCC01, 0x0CC0, 0x0D80, 0xCD41, 0x0F00, 0xCFC1, 0xCE81, 0x0E40,
@@ -60,8 +68,9 @@ uint16_t modbus_crc16_update(uint16_t crc, uint8_t byte)
 {
     const uint8_t index = (uint8_t)((crc ^ (uint16_t)byte) & 0xFFU);
 
-    return (uint16_t)((crc >> 8) ^ MODBUS_CRC16_TABLE[index]);
+    return (uint16_t)((crc >> 8) ^ CRC_TABLE_READ(index));
 }
+
 
 uint16_t modbus_crc16(const uint8_t *data, size_t len)
 {

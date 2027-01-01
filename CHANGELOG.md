@@ -16,6 +16,7 @@ The format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 - A CMake project that includes this one gets only the library. The tests, the examples, `-Werror` and the
   Debug build type now apply only when this project is built on its own.
+- Store Modbus CRC16 lookup table in Flash (`PROGMEM`) on AVR targets to save RAM.
 
 ### Fixed
 - The scripts run in a clone on Windows. Git changed their line endings.
