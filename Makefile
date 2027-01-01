@@ -156,9 +156,10 @@ tcp-board: $(TCP_BOARD_ELF)
 test-tcp-board: $(TCP_BOARD_ELF) $(RENODE)/version
 	PATH="$(abspath $(RENODE))/python/bin:$$PATH" test/board/run_tcp.sh $(RENODE)/app/renode $(TCP_BOARD_ELF)
 
-# The startup code compares addresses that the linker script defines.
+# The startup code compares addresses that the linker script defines. cppcheck has no AVR headers, so
+# it does not know PROGMEM. The Arduino job compiles and runs the code for AVR.
 lint: $(LWIP)/version
-	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr -q \
+	cppcheck --enable=warning,performance,portability --error-exitcode=1 --inline-suppr -q -U__AVR__ \
 		--suppress=comparePointers:examples/stm32f446/startup.c --suppress='*:$(LWIP)/*' \
 		-Iinclude -Iexamples/lwip -I$(TCP_DIR) -I$(LWIP)/src/include src examples/stm32f446 \
 		examples/lwip examples/stm32f446_tcp
